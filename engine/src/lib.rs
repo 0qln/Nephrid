@@ -41,6 +41,7 @@
 #![feature(try_blocks)]
 #![feature(try_trait_v2)]
 #![feature(try_trait_v2_residual)]
+#![feature(duration_millis_float)]
 
 #[macro_use] extern crate impl_ops;
 
