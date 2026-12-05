@@ -1902,7 +1902,7 @@ impl From<&Position> for String {
     }
 }
 
-mod fen {
+pub mod fen {
     use super::*;
 
     pub fn piece_placement(tok: &mut Tokenizer<'_>) -> Result<PieceInfo, FenParseError> {
