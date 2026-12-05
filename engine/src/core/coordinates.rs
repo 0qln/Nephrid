@@ -298,6 +298,12 @@ impl EpCaptureSquare {
     pub const fn v(&self) -> Option<Square> { self.v }
 
     pub const fn none() -> Self { Self { v: None } }
+
+    /// # Safety
+    /// the caller has to make sure that v is a valid ep capture square.
+    pub const unsafe fn some(v: Square) -> Self { Self { v: Some(v) } }
+
+    pub const fn is_some(&self) -> bool { self.v.is_some() }
 }
 
 pub type EpCaptureSquareParseError = ValueOutOfSetError<Rank>;
