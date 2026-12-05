@@ -162,7 +162,7 @@ impl TryFrom<TSquare> for Square {
     }
 }
 
-impl const From<(File, Rank)> for Square {
+const impl From<(File, Rank)> for Square {
     #[inline]
     fn from(value: (File, Rank)) -> Self { Square { v: value.0.v + value.1.v * 8u8 } }
 }
@@ -405,7 +405,7 @@ impl fmt::Debug for Rank {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.v + 1) }
 }
 
-impl const From<Square> for Rank {
+const impl From<Square> for Rank {
     #[inline]
     fn from(sq: Square) -> Self { Rank { v: sq.v / 8 } }
 }
@@ -490,7 +490,7 @@ impl fmt::Debug for File {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", Into::<char>::into(*self)) }
 }
 
-impl const From<Square> for File {
+const impl From<Square> for File {
     #[inline]
     fn from(sq: Square) -> Self { File { v: sq.v % 8 } }
 }
@@ -552,7 +552,7 @@ impl DiagA1H8 {
     pub const fn v(&self) -> u8 { self.v }
 }
 
-impl const From<Square> for DiagA1H8 {
+const impl From<Square> for DiagA1H8 {
     #[inline]
     fn from(sq: Square) -> Self {
         DiagA1H8 {
@@ -570,7 +570,7 @@ impl DiagA8H1 {
     pub const fn v(&self) -> u8 { self.v }
 }
 
-impl const From<Square> for DiagA8H1 {
+const impl From<Square> for DiagA8H1 {
     #[inline]
     fn from(sq: Square) -> Self {
         DiagA8H1 {
