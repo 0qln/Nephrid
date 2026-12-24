@@ -72,8 +72,7 @@ pub const fn compute_attacks_0_occ(sq: Square) -> Bitboard {
 
 /// The squares whose occupancy can change the attacks of a rook on `sq`.
 pub const fn relevant_occupancy(sq: Square) -> Bitboard {
-    let relevant = Rook::relevant_file(File::from(sq)).v | Rook::relevant_rank(Rank::from(sq)).v;
-    Bitboard { v: !Bitboard::from(sq).v & relevant }
+    !Bitboard::from(sq) & (Rook::relevant_file(File::from(sq)) | Rook::relevant_rank(Rank::from(sq)))
 }
 
 /// Lookup the attacks of the rook on the square `sq`.

@@ -412,13 +412,12 @@ pub fn map_quiets(targets: Bitboard, piece: Square) -> impl Iterator<Item = Move
 /// Maps the specified bits into allowed bits (defined by mask).
 /// If the mask does not specify atleast the number of bits in
 /// needed for a complete mapping, the remaining bits are cut off.
-pub const fn map_bits(mut bits: usize, mut mask: Bitboard) -> Bitboard {
-    let mut acc = 0u64;
-    while let Some(pos) = mask.pop_lsb() {
-        acc |= ((bits & 1) as u64) << pos.v() as u32;
+fn map_bits(mut bits: usize, mask: Bitboard) -> Bitboard {
+    mask.fold(Bitboard::empty(), |acc, pos| {
+        let val = bits & 1;
         bits >>= 1;
-    }
-    Bitboard { v: acc }
+        acc | (val << pos)
+    })
 }
 
 /// convenience wrapper
