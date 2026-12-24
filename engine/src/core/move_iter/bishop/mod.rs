@@ -1,7 +1,6 @@
 use crate::core::{
     bitboard::{Bitboard, BitboardIteratorExt},
     coordinates::{DiagA1H8, DiagA8H1, Square, compass_rose, squares},
-    move_iter::bishop,
     piece::{IPieceType, PieceType, piece_type},
 };
 use const_for::const_for;
@@ -12,16 +11,12 @@ use super::sliding_piece::{self, SlidingAttacks, SlidingPieceType, magics::Magic
 
 pub struct Bishop;
 
-impl Bishop {
-    fn compute_attacks_0_occ(sq: Square) -> Bitboard { bishop::compute_attacks_0_occ(sq) }
-}
-
 impl IPieceType for Bishop {
     const ID: PieceType = piece_type::BISHOP;
 }
 
 impl MagicGen for Bishop {
-    fn relevant_occupancy(sq: Square) -> Bitboard { Self::compute_attacks_0_occ(sq).and_not_c(Bitboard::edges()) }
+    fn relevant_occupancy(sq: Square) -> Bitboard { relevant_occupancy(sq) }
 
     fn relevant_occupancy_num_combinations() -> usize {
         // center is generally max
@@ -51,6 +46,9 @@ pub const fn compute_attacks_0_occ(sq: Square) -> Bitboard {
     }
 }
 
+/// The squares whose occupancy can change the attacks of a bishop on `sq`.
+pub const fn relevant_occupancy(sq: Square) -> Bitboard { compute_attacks_0_occ(sq).and_not_c(Bitboard::edges()) }
+
 /// Lookup the attacks of the rook on the square `sq`.
 #[inline]
 pub const fn lookup_attacks_0_occ(sq: Square) -> Bitboard {
@@ -70,7 +68,7 @@ pub fn lookup_attacks_0_occ_multiple(bishops: Bitboard) -> Bitboard { bishops.ma
 
 /// Computes the attacks of the bishop on the square `sq` with the given
 /// `occupancy`.
-fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
+pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let a1h8 = Bitboard::from(DiagA1H8::from(sq));
     let a8h1 = Bitboard::from(DiagA8H1::from(sq));
     let nort = Bitboard::split_north(sq);

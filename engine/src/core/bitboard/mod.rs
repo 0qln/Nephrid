@@ -94,7 +94,9 @@ const impl ops::BitAnd<Bitboard> for Bitboard {
     }
 }
 impl_op!(^= |l: &mut Bitboard, r: Bitboard| { l.v ^= r.v } );
-impl_op!(|= |l: &mut Bitboard, r: Bitboard| { l.v |= r.v } );
+const impl ops::BitOrAssign<Bitboard> for Bitboard {
+    fn bitor_assign(&mut self, r: Bitboard) { self.v |= r.v }
+}
 impl_op!(&= |l: &mut Bitboard, r: Bitboard| { l.v &= r.v } );
 
 const impl ops::Not for Bitboard {
@@ -281,7 +283,7 @@ impl Bitboard {
     }
 
     #[inline]
-    pub fn ray(sq1: Square, sq2: Square) -> Self {
+    pub const fn ray(sq1: Square, sq2: Square) -> Self {
         // Safety: sq1 and sq2 are in range 0..64
         unsafe { *Self::rays().get_unchecked(sq1.v() as usize).get_unchecked(sq2.v() as usize) }
     }
