@@ -281,7 +281,7 @@ impl Bitboard {
     }
 
     #[inline]
-    pub fn ray(sq1: Square, sq2: Square) -> Self {
+    pub const fn ray(sq1: Square, sq2: Square) -> Self {
         // Safety: sq1 and sq2 are in range 0..64
         unsafe { *Self::rays().get_unchecked(sq1.v() as usize).get_unchecked(sq2.v() as usize) }
     }
