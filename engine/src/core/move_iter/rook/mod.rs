@@ -110,7 +110,7 @@ pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let nearest = occupands.msb();
     let range = nearest.map_or(Bitboard::full(), Bitboard::split_north);
     let moves = range.shift_c::<{ compass_rose::SOUT.v() }>() & ray;
-    result.v |= moves.v;
+    result |= moves;
 
     // north
     let ray = file_bb & nort_bb;
@@ -118,7 +118,7 @@ pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let nearest = occupands.lsb();
     let range = nearest.map_or(Bitboard::full(), Bitboard::split_south);
     let moves = range.shift_c::<{ compass_rose::NORT.v() }>() & ray;
-    result.v |= moves.v;
+    result |= moves;
 
     // west
     let ray = rank_bb & sout_bb;
@@ -126,7 +126,7 @@ pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let nearest = occupands.msb();
     let range = nearest.map_or(Bitboard::full(), Bitboard::split_north);
     let moves = range.shift_c::<{ compass_rose::WEST.v() }>() & ray;
-    result.v |= moves.v;
+    result |= moves;
 
     // east
     let ray = rank_bb & nort_bb;
@@ -134,7 +134,7 @@ pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let nearest = occupands.lsb();
     let range = nearest.map_or(Bitboard::full(), Bitboard::split_south);
     let moves = range.shift_c::<{ compass_rose::EAST.v() }>() & ray;
-    result.v |= moves.v;
+    result |= moves;
 
     result
 }

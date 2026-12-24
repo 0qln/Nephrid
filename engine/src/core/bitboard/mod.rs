@@ -94,7 +94,9 @@ const impl ops::BitAnd<Bitboard> for Bitboard {
     }
 }
 impl_op!(^= |l: &mut Bitboard, r: Bitboard| { l.v ^= r.v } );
-impl_op!(|= |l: &mut Bitboard, r: Bitboard| { l.v |= r.v } );
+const impl ops::BitOrAssign<Bitboard> for Bitboard {
+    fn bitor_assign(&mut self, r: Bitboard) { self.v |= r.v }
+}
 impl_op!(&= |l: &mut Bitboard, r: Bitboard| { l.v &= r.v } );
 
 const impl ops::Not for Bitboard {
