@@ -1329,7 +1329,7 @@ impl Position {
     }
 }
 
-pub struct PiecePlacementInfo<'a>(&'a Position);
+pub struct PiecePlacementInfo<'a>(pub &'a PieceInfo);
 
 impl<'a> fmt::Display for PiecePlacementInfo<'a> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1369,21 +1369,43 @@ impl<'a> fmt::Display for PiecePlacementInfo<'a> {
     }
 }
 
-pub struct FenExport<'a>(pub &'a Position);
+/// Anything that can be written as a FEN string. Implemented by [`Position`]
+/// and by external position types (e.g. type-state movegen boards) so they can
+/// share [`FenExport`].
+pub trait FenSource {
+    fn pieces(&self) -> &PieceInfo;
+    fn turn(&self) -> Turn;
+    fn castling(&self) -> CastlingRights;
+    fn ep_target(&self) -> EpTargetSquare;
+    /// Sources that don't track the clocks get `0 1`.
+    fn plys_50(&self) -> Ply { Ply::default() }
+    fn full_move(&self) -> FullMoveCount { FullMoveCount::from(1) }
+}
 
-impl<'a> fmt::Display for FenExport<'a> {
+impl FenSource for Position {
+    fn pieces(&self) -> &PieceInfo { &self.piece_info }
+    fn turn(&self) -> Turn { self.get_turn() }
+    fn castling(&self) -> CastlingRights { self.get_castling() }
+    fn ep_target(&self) -> EpTargetSquare { self.get_ep_target_square() }
+    fn plys_50(&self) -> Ply { Position::plys_50(self) }
+    fn full_move(&self) -> FullMoveCount { Position::full_move(self) }
+}
+
+pub struct FenExport<'a, S: FenSource + ?Sized = Position>(pub &'a S);
+
+impl<'a, S: FenSource + ?Sized> fmt::Display for FenExport<'a, S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let pos = &self.0;
+        let s = self.0;
 
         write!(
             f,
             "{} {} {} {} {} {}",
-            PiecePlacementInfo(pos),
-            pos.get_turn(),
-            pos.get_castling(),
-            pos.get_ep_target_square(),
-            pos.plys_50(),
-            pos.full_move()
+            PiecePlacementInfo(s.pieces()),
+            s.turn(),
+            s.castling(),
+            s.ep_target(),
+            s.plys_50(),
+            s.full_move()
         )
     }
 }
@@ -1977,26 +1999,44 @@ pub enum FenParseError {
     FullMoveCountPart(FullMoveCountTokenizationError),
 }
 
-impl<'a, 'b> TryFrom<FenImport<'a, 'b>> for Position {
-    type Error = FenParseError;
+/// The six fields of a FEN string, parsed but not yet turned into a `Position`.
+pub struct FenParts {
+    pub pieces: PieceInfo,
+    pub turn: Turn,
+    pub castling: CastlingRights,
+    pub ep_target: EpTargetSquare,
+    pub plys50: Ply,
+    pub full_move: FullMoveCount,
+}
 
-    fn try_from(fen: FenImport<'a, 'b>) -> Result<Self, Self::Error> {
-        let fen = fen.0;
+impl<'a, 'b> FenImport<'a, 'b> {
+    pub fn parts(self) -> Result<FenParts, FenParseError> {
+        let fen = self.0;
 
         // std fen format order
         let pieces = fen::piece_placement(fen)?;
         let turn = fen::side_to_move(fen.skip_ws())?;
         let castling = fen::castling_ability(fen.skip_ws())?;
-        let ep_target_square = fen::ep_target_square(fen.skip_ws())?;
+        let ep_target = fen::ep_target_square(fen.skip_ws())?;
         let plys50 = fen::halfmove_clock(fen.skip_ws())?;
-        let fmc = fen::fullmove_counter(fen.skip_ws())?;
+        let full_move = fen::fullmove_counter(fen.skip_ws())?;
         // fen order end
+
+        Ok(FenParts { pieces, turn, castling, ep_target, plys50, full_move })
+    }
+}
+
+impl<'a, 'b> TryFrom<FenImport<'a, 'b>> for Position {
+    type Error = FenParseError;
+
+    fn try_from(fen: FenImport<'a, 'b>) -> Result<Self, Self::Error> {
+        let FenParts { pieces, turn, castling, ep_target, plys50, full_move } = fen.parts()?;
 
         let state = StateInfo {
             turn,
             castling,
-            ep_capture_square: EpCaptureSquare::from((ep_target_square, !turn)),
-            ply: Ply::from((fmc, turn)),
+            ep_capture_square: EpCaptureSquare::from((ep_target, !turn)),
+            ply: Ply::from((full_move, turn)),
             plys50,
             ..Default::default()
         };
