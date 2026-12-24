@@ -25,7 +25,7 @@ use crate::{
         depth::Depth,
         r#move::{Move, MoveList, SanParseError},
         piece::piece_type,
-        position::{EpdLineImport, EpdLineParseError, EpdOp, FenExport, FenImport, FenParseError, FenParts, FenSource, PgnImport, PgnImportError, Position, ReducedPgn},
+        position::{EpdLineImport, EpdLineParseError, EpdOp, FenExport, FenImport, FenParseError, PgnImport, PgnImportError, Position, ReducedPgn},
         search::{Command, PonderToken, SearchThread, SearchWorker, limit::UciLimit, mcts::node::WinRate},
     },
     misc::{CancellationToken, DebugMode, List, trim_newline},
