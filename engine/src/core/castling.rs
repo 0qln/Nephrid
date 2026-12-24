@@ -4,7 +4,7 @@ use core::fmt;
 use crate::{
     core::{
         color::{Color, colors::*},
-        coordinates::{Square, files, squares},
+        coordinates::{Square, castling as castling_utils, files, squares},
         piece::piece_type,
     },
     impl_variants,
@@ -100,13 +100,13 @@ impl CastlingRights {
     pub const unsafe fn from_v(v: u8) -> Self { Self { v } }
 
     #[inline]
-    pub const fn set_false(&mut self, side: CastlingSide, color: Color) { self.v &= !(1 << Self::to_index(side, color)); }
+    pub const fn set_false(&mut self, side: CastlingSide, color: Color) { self.v &= !(Self::pattern(side, color)); }
 
     #[inline]
-    pub const fn set_true(&mut self, side: CastlingSide, color: Color) { self.v |= 1 << Self::to_index(side, color); }
+    pub const fn set_true(&mut self, side: CastlingSide, color: Color) { self.v |= Self::pattern(side, color); }
 
     #[inline]
-    pub const fn is_true(&self, side: CastlingSide, color: Color) -> bool { self.v & (1 << Self::to_index(side, color)) != 0 }
+    pub const fn is_true(&self, side: CastlingSide, color: Color) -> bool { self.v & Self::pattern(side, color) != 0 }
 
     #[inline]
     pub const fn is_empty(&self) -> bool { self.v == 0 }
@@ -127,11 +127,52 @@ impl CastlingRights {
     #[inline]
     pub const fn full() -> Self { Self { v: 0xF } }
 
+    /// QUEEN: 5 = 0101
+    /// KING:  6 = 0110
+    ///
+    /// WHITE: 0
+    /// BLACK: 1
+    ///
+    /// 0 : index(QUEEN, WHITE) { 00 | 00 } => 0001
+    /// 1 : index(QUEEN, BLACK) { 00 | 01 } => 0010
+    /// 2 : index(KING,  WHITE) { 10 | 00 } => 0100
+    /// 3 : index(KING,  BLACK) { 10 | 01 } => 1000
     #[inline]
-    const fn to_index(side: CastlingSide, color: Color) -> u8 {
+    const fn index(side: CastlingSide, color: Color) -> u8 {
         // Note: King and queen side need to have specific
         // values for this indexing scheme to work.
-        color.v() | (side.v & 0b10)
+        color.v() | (side.v & 0b0010)
+    }
+
+    #[inline]
+    pub const fn pattern(side: CastlingSide, color: Color) -> u8 { 1 << Self::index(side, color) }
+
+    /// Forfeit the rights lost by a piece of `color` leaving `from`: a king on
+    /// E1/E8 loses both, a rook on A1/H1 (A8/H8) loses its side. Compares
+    /// against the (at most three) home squares instead of a 64-entry table.
+    #[inline]
+    pub fn forfeit_on_leave(&mut self, from: Square, color: Color) {
+        let rank = castling_utils::castling_rank(color);
+        let c = color.v();
+        if from == Square::from((files::E, rank)) {
+            self.v &= !(0b0101u8 << c);
+        } else if from == Square::from((files::A, rank)) {
+            self.v &= !(0b0001u8 << c);
+        } else if from == Square::from((files::H, rank)) {
+            self.v &= !(0b0100u8 << c);
+        }
+    }
+
+    /// Forfeit the rights lost when a rook of `color` is captured on `to`.
+    #[inline]
+    pub fn forfeit_on_rook_captured(&mut self, to: Square, color: Color) {
+        let rank = castling_utils::castling_rank(color);
+        let c = color.v();
+        if to == Square::from((files::A, rank)) {
+            self.v &= !(0b0001u8 << c);
+        } else if to == Square::from((files::H, rank)) {
+            self.v &= !(0b0100u8 << c);
+        }
     }
 
     #[inline]
