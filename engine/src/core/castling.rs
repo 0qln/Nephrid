@@ -147,19 +147,27 @@ impl CastlingRights {
     #[inline]
     pub const fn pattern(side: CastlingSide, color: Color) -> u8 { 1 << Self::index(side, color) }
 
+    pub const PAT_WHITE_QUEEN: u8 = Self::pattern(QUEEN_SIDE, WHITE);
+    pub const PAT_BLACK_QUEEN: u8 = Self::pattern(QUEEN_SIDE, BLACK);
+    pub const PAT_WHITE_KING: u8 = Self::pattern(KING_SIDE, WHITE);
+    pub const PAT_BLACK_KING: u8 = Self::pattern(KING_SIDE, BLACK);
+    pub const PAT_WHITE: u8 = Self::PAT_WHITE_KING | Self::PAT_WHITE_QUEEN;
+    pub const PAT_BLACK: u8 = Self::PAT_BLACK_KING | Self::PAT_BLACK_QUEEN;
+
     /// Forfeit the rights lost by a piece of `color` leaving `from`: a king on
     /// E1/E8 loses both, a rook on A1/H1 (A8/H8) loses its side. Compares
     /// against the (at most three) home squares instead of a 64-entry table.
     #[inline]
     pub fn forfeit_on_leave(&mut self, from: Square, color: Color) {
         let rank = castling_utils::castling_rank(color);
-        let c = color.v();
+        let queen = Self::pattern(QUEEN_SIDE, color);
+        let king = Self::pattern(KING_SIDE, color);
         if from == Square::from((files::E, rank)) {
-            self.v &= !(0b0101u8 << c);
+            self.v &= !(queen | king);
         } else if from == Square::from((files::A, rank)) {
-            self.v &= !(0b0001u8 << c);
+            self.v &= !queen;
         } else if from == Square::from((files::H, rank)) {
-            self.v &= !(0b0100u8 << c);
+            self.v &= !king;
         }
     }
 
@@ -167,11 +175,10 @@ impl CastlingRights {
     #[inline]
     pub fn forfeit_on_rook_captured(&mut self, to: Square, color: Color) {
         let rank = castling_utils::castling_rank(color);
-        let c = color.v();
         if to == Square::from((files::A, rank)) {
-            self.v &= !(0b0001u8 << c);
+            self.v &= !Self::pattern(QUEEN_SIDE, color);
         } else if to == Square::from((files::H, rank)) {
-            self.v &= !(0b0100u8 << c);
+            self.v &= !Self::pattern(KING_SIDE, color);
         }
     }
 
@@ -206,5 +213,45 @@ impl CastlingRights {
 
         // SAFETY: The index is guaranteed to be in bounds since `sq` is a valid square.
         unsafe { *MASKS.get_unchecked(sq.index()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::coordinates::Rank;
+
+    #[test]
+    fn pattern_consts_match_layout() {
+        assert_eq!(CastlingRights::PAT_WHITE_QUEEN, 0b0001);
+        assert_eq!(CastlingRights::PAT_BLACK_QUEEN, 0b0010);
+        assert_eq!(CastlingRights::PAT_WHITE_KING, 0b0100);
+        assert_eq!(CastlingRights::PAT_BLACK_KING, 0b1000);
+        assert_eq!(CastlingRights::PAT_WHITE | CastlingRights::PAT_BLACK, CastlingRights::full().v());
+    }
+
+    /// The inline forfeit helpers must agree with the `get_mask` table.
+    #[test]
+    fn forfeit_helpers_match_masks() {
+        for color in [WHITE, BLACK] {
+            let home_rank = castling_utils::castling_rank(color);
+            for sq in (0..64).map(|i| Square::try_from(i as u8).unwrap()) {
+                for bits in 0..=0xFu8 {
+                    let rights = unsafe { CastlingRights::from_v(bits) };
+                    let masked = bits & CastlingRights::get_mask(sq).v();
+                    let on_home_rank = Rank::from(sq) == home_rank;
+
+                    let mut leave = rights;
+                    leave.forfeit_on_leave(sq, color);
+                    assert_eq!(leave.v(), if on_home_rank { masked } else { bits }, "leave {sq:?} {color:?} {bits:04b}");
+
+                    // A king can't be captured, so the E file is not covered.
+                    let mut captured = rights;
+                    captured.forfeit_on_rook_captured(sq, color);
+                    let expected = if on_home_rank && File::from(sq) != files::E { masked } else { bits };
+                    assert_eq!(captured.v(), expected, "capture {sq:?} {color:?} {bits:04b}");
+                }
+            }
+        }
     }
 }
