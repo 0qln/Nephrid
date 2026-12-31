@@ -1902,7 +1902,7 @@ impl From<&Position> for String {
     }
 }
 
-mod fen {
+pub mod fen {
     use super::*;
 
     pub fn piece_placement(tok: &mut Tokenizer<'_>) -> Result<PieceInfo, FenParseError> {
@@ -1983,12 +1983,14 @@ impl<'a, 'b> TryFrom<FenImport<'a, 'b>> for Position {
     fn try_from(fen: FenImport<'a, 'b>) -> Result<Self, Self::Error> {
         let fen = fen.0;
 
+        // std fen format order
         let pieces = fen::piece_placement(fen)?;
         let turn = fen::side_to_move(fen.skip_ws())?;
         let castling = fen::castling_ability(fen.skip_ws())?;
         let ep_target_square = fen::ep_target_square(fen.skip_ws())?;
         let plys50 = fen::halfmove_clock(fen.skip_ws())?;
         let fmc = fen::fullmove_counter(fen.skip_ws())?;
+        // fen order end
 
         let state = StateInfo {
             turn,

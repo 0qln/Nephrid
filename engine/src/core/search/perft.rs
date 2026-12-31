@@ -1,18 +1,16 @@
 use crate::{
     core::{
-        Depth, Move, UciLimit,
-        color::{Perspective, colors, perspectives},
-        r#move::MoveList,
-        move_iter::{Options, fold_moves},
-        position::Position,
-    },
-    misc::{CancellationToken, DebugMode},
+        Depth, Move, UciLimit, color::{Perspective, colors, perspectives}, r#move::MoveList, move_iter::{Options, fold_moves}, position::Position, search::strat::UciNps,
+    }, misc::{CancellationToken, DebugMode},
 };
 use std::ops::ControlFlow;
+use std::time::Instant;
 
 #[cfg(test)] pub mod test;
 
 pub fn perft<Opt: Options>(pos: &mut Position, limit: &UciLimit, ct: CancellationToken, debug: DebugMode) -> u64 {
+    let start = Instant::now();
+
     let nodes = perft_inner_collect(
         pos,
         limit.depth,
@@ -36,7 +34,13 @@ pub fn perft<Opt: Options>(pos: &mut Position, limit: &UciLimit, ct: Cancellatio
         },
     );
 
-    println!("\nNodes searched: {nodes}\n");
+    let elapsed = start.elapsed();
+    let nps = UciNps::from_nodes_and_time(nodes, elapsed);
+
+    println!("\nNodes searched: {nodes}");
+    println!("Time: {:.2} ms", elapsed.as_millis_f32());
+    println!("Nodes per second: {}", nps.0);
+    println!();
 
     nodes
 }
