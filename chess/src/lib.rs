@@ -42,6 +42,7 @@ pub mod color;
 pub mod coordinates;
 pub mod magics;
 pub mod misc;
+pub mod pext;
 pub mod piece;
 pub mod rook;
 pub mod tokens;
