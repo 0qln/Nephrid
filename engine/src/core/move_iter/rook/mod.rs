@@ -34,7 +34,7 @@ impl Rook {
 
 impl MagicGen for Rook {
     fn relevant_occupancy(sq: Square) -> Bitboard {
-        !Bitboard::from(sq) & (Self::relevant_file(File::from(sq)) | Self::relevant_rank(Rank::from(sq)))
+        relevant_occupancy(sq)
     }
 
     #[inline]
@@ -70,6 +70,11 @@ pub const fn compute_attacks_0_occ(sq: Square) -> Bitboard {
     }
 }
 
+/// The squares whose occupancy can change the attacks of a rook on `sq`.
+pub const fn relevant_occupancy(sq: Square) -> Bitboard {
+    !Bitboard::from(sq) & (Rook::relevant_file(File::from(sq)) | Rook::relevant_rank(Rank::from(sq)))
+}
+
 /// Lookup the attacks of the rook on the square `sq`.
 #[inline]
 pub const fn lookup_attacks_0_occ(sq: Square) -> Bitboard {
@@ -89,7 +94,7 @@ pub fn lookup_attacks_0_occ_multiple(rooks: Bitboard) -> Bitboard { rooks.map(lo
 
 /// Computes the attacks of the rook on the square `sq` with the given
 /// `occupancy`.
-const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
+pub const fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
     let file = File::from(sq);
     let rank = Rank::from(sq);
     let file_bb = Bitboard::from(file);
