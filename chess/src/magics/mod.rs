@@ -1,19 +1,15 @@
-use std::{iter::once, mem, sync::Once};
+use std::{iter::once, mem};
 
 use itertools::Itertools;
-use rand::{RngCore, SeedableRng, rngs::SmallRng};
+use rand::{RngCore, rngs::SmallRng};
 
-use crate::core::{
-    bitboard::Bitboard,
+use crate::{
+    bitboard::{Bitboard, map_bits},
     coordinates::{Square, squares},
-    move_iter::{bishop::Bishop, map_bits, rook::Rook},
 };
 
-use super::SlidingAttacks;
-
-#[cfg(test)] mod test;
-
 pub const trait MagicGen {
+    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard;
     fn relevant_occupancy(sq: Square) -> Bitboard;
     fn relevant_occupancy_num_combinations() -> usize;
 }
@@ -27,7 +23,7 @@ pub struct Magic<'a> {
 }
 
 impl Magic<'_> {
-    pub fn new(ptr: &[Bitboard], mask: Bitboard, magic: u64, shift: u8) -> Magic<'_> { Magic { ptr, mask, magic, shift } }
+    pub const fn new(ptr: &[Bitboard], mask: Bitboard, magic: u64, shift: u8) -> Magic<'_> { Magic { ptr, mask, magic, shift } }
 
     #[inline(always)]
     pub fn key(&self, occupancy: Bitboard) -> usize {
@@ -63,11 +59,23 @@ impl MagicInfo {
     }
 
     pub fn cost(&self) -> u32 { self.init_cost }
+
+    pub fn ptr_off(&self) -> usize { self.ptr_off }
+
+    pub fn ptr_size(&self) -> usize { self.ptr_size }
+
+    pub fn mask(&self) -> Bitboard { self.mask }
+
+    pub fn magic(&self) -> u64 { self.magic }
+
+    pub fn shift(&self) -> u8 { self.shift }
 }
 
 pub struct MagicTable<'a>([Magic<'a>; 64]);
 
 impl<'a> MagicTable<'a> {
+    pub const fn new(magics: [Magic<'a>; 64]) -> Self { Self(magics) }
+
     #[inline(always)]
     pub fn get<'b>(&'b self, sq: Square) -> &'b Magic<'a> {
         let index = sq.v() as usize;
@@ -82,58 +90,19 @@ impl<'a> MagicTable<'a> {
     }
 }
 
-pub struct AttackTable([Bitboard; 0x1A480]);
+pub const ATTACK_TABLE_SIZE: usize = 0x1A480;
 
-static mut ATTACK_TABLE: AttackTable = unsafe { mem::zeroed() };
+pub struct AttackTable([Bitboard; ATTACK_TABLE_SIZE]);
 
-static mut ROOK_MAGICS: MagicTable = MagicTable(
-    [Magic {
-        ptr: &[],
-        mask: Bitboard::empty(),
-        magic: 0,
-        shift: 0,
-    }; 64],
-);
+impl AttackTable {
+    pub const fn new(table: [Bitboard; ATTACK_TABLE_SIZE]) -> Self { Self(table) }
 
-#[inline]
-#[allow(static_mut_refs)]
-pub fn rook_magics() -> &'static MagicTable<'static> {
-    debug_assert!(INIT.is_completed(), "Magics not initialized!");
-    unsafe { &ROOK_MAGICS }
+    pub const fn slice(&self, off: usize, len: usize) -> &[Bitboard] { self.0.split_at(off).1.split_at(len).0 }
+
+    pub fn as_slice(&self) -> &[Bitboard] { &self.0 }
 }
 
-static mut BISHOP_MAGICS: MagicTable = MagicTable(
-    [Magic {
-        ptr: &[],
-        mask: Bitboard::empty(),
-        magic: 0,
-        shift: 0,
-    }; 64],
-);
-
-#[inline]
-#[allow(static_mut_refs)]
-pub fn bishop_magics() -> &'static MagicTable<'static> {
-    debug_assert!(INIT.is_completed(), "Magics not initialized!");
-    unsafe { &BISHOP_MAGICS }
-}
-
-static INIT: Once = Once::new();
-
-#[allow(static_mut_refs)]
-pub fn init() {
-    INIT.call_once(|| unsafe {
-        let mut rook_rng = SmallRng::seed_from_u64(2947477585843578870);
-        let mut bishop_rng = SmallRng::seed_from_u64(16342894268649274550);
-        let table = &mut ATTACK_TABLE;
-        let rook_magics = find_magics::<Rook>(table, &mut rook_rng, None);
-        let bishop_magics = find_magics::<Bishop>(table, &mut bishop_rng, Some(&rook_magics[63]));
-        ROOK_MAGICS.init(table, rook_magics);
-        BISHOP_MAGICS.init(table, bishop_magics);
-    });
-}
-
-pub fn find_magics<T: MagicGen + SlidingAttacks>(table: &mut AttackTable, rng: &mut SmallRng, prev: Option<&MagicInfo>) -> [MagicInfo; 64] {
+pub fn find_magics<T: MagicGen>(table: &mut AttackTable, rng: &mut SmallRng, prev: Option<&MagicInfo>) -> [MagicInfo; 64] {
     let mut result: [MagicInfo; 64] = unsafe { mem::zeroed() };
     for sq in squares::A1..=squares::H8 {
         let idx = sq.v() as usize;
@@ -142,7 +111,7 @@ pub fn find_magics<T: MagicGen + SlidingAttacks>(table: &mut AttackTable, rng: &
     result
 }
 
-fn find_magic<T: MagicGen + SlidingAttacks>(table: &mut AttackTable, sq: Square, rng: &mut SmallRng, prev: Option<&MagicInfo>) -> MagicInfo {
+fn find_magic<T: MagicGen>(table: &mut AttackTable, sq: Square, rng: &mut SmallRng, prev: Option<&MagicInfo>) -> MagicInfo {
     let max_size = T::relevant_occupancy_num_combinations();
     let full_blockers = T::relevant_occupancy(sq);
 

@@ -27,7 +27,7 @@ use crate::{
         position::{CheckState, Position},
     },
     impl_variants,
-    misc::{List, ValueOutOfRangeError},
+    misc::{InvalidValueError, List, ValueOutOfRangeError},
     uci::tokens::Tokenizer,
 };
 
@@ -83,6 +83,23 @@ impl_variants! {
         QUEEN_CASTLE             = 0b1011,
         CAPTURE                  = 0b1100,
         EN_PASSANT               = 0b1101,
+    }
+}
+
+pub type PromoPieceConvertError = InvalidValueError<MoveFlag>;
+
+impl TryFrom<MoveFlag> for PromoPieceType {
+    type Error = PromoPieceConvertError;
+
+    fn try_from(flag: MoveFlag) -> Result<Self, Self::Error> {
+        if !flag.is_promo() {
+            Err(Self::Error::new(flag))
+        }
+        else {
+            let v = (flag.v() - 2) % 4 + 2;
+            // Safety: promotion flags map to knight..=queen.
+            Ok(unsafe { PromoPieceType::from_v(PieceType::from_v(v)) })
+        }
     }
 }
 

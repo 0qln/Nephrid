@@ -1,4 +1,4 @@
-pub mod tokens;
+pub use chess::tokens;
 
 use std::fmt::Debug;
 use thiserror::Error;

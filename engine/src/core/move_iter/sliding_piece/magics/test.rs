@@ -1,11 +1,12 @@
 use std::iter::once;
 
-use crate::core::{
-    coordinates::squares,
-    move_iter::{bishop::Bishop, map_bits, rook::Rook, sliding_piece::SlidingAttacks},
-};
+use chess::magics::MagicGen;
 
-use super::MagicGen;
+use crate::core::{
+    bitboard::map_bits,
+    coordinates::squares,
+    move_iter::{bishop::Bishop, rook::Rook, sliding_piece::SlidingAttacks},
+};
 
 #[test]
 fn rook() { test::<Rook>() }
@@ -25,7 +26,7 @@ fn test<T: MagicGen + SlidingAttacks>() {
             .chain(once(full_blockers));
 
         for blockers in blockers {
-            let compute = T::compute_attacks(sq, blockers);
+            let compute = <T as MagicGen>::compute_attacks(sq, blockers);
             let lookup = T::lookup_attacks(sq, blockers);
             assert_eq!(compute, lookup, "sq: {}, blockers: {:?}", sq, blockers);
         }

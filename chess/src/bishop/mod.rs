@@ -1,12 +1,12 @@
-use crate::core::{
+use crate::{
     bitboard::{Bitboard, BitboardIteratorExt},
     coordinates::{DiagA1H8, DiagA8H1, Square, compass_rose, squares},
-    move_iter::bishop,
+    bishop,
     piece::{IPieceType, PieceType, piece_type},
 };
 use const_for::const_for;
 
-use super::sliding_piece::{self, SlidingAttacks, SlidingPieceType, magics::MagicGen};
+use crate::magics::MagicGen;
 
 #[cfg(test)] mod tests;
 
@@ -21,6 +21,8 @@ impl IPieceType for Bishop {
 }
 
 impl MagicGen for Bishop {
+    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { bishop::compute_attacks(sq, occupancy) }
+
     fn relevant_occupancy(sq: Square) -> Bitboard { Self::compute_attacks_0_occ(sq).and_not_c(Bitboard::edges()) }
 
     fn relevant_occupancy_num_combinations() -> usize {
@@ -29,18 +31,6 @@ impl MagicGen for Bishop {
         (1 << max.pop_cnt()) as usize
     }
 }
-
-impl SlidingAttacks for Bishop {
-    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { crate::core::move_iter::bishop::compute_attacks(sq, occupancy) }
-
-    #[allow(static_mut_refs)]
-    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
-        // Safety: The caller has to assert, that the table is initialized.
-        sliding_piece::magics::bishop_magics().get(sq).get(occupancy)
-    }
-}
-
-impl SlidingPieceType for Bishop {}
 
 /// Computes the attacks of the bishop on the square `sq`.
 pub const fn compute_attacks_0_occ(sq: Square) -> Bitboard {

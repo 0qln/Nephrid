@@ -1,6 +1,6 @@
-use crate::core::{
+use crate::{
     coordinates::{CompassRose, File, Rank, Square, compass_rose::*, files, ranks, squares},
-    move_iter::{bishop, rook},
+    bishop, rook,
 };
 use std::{
     fmt::Debug,
@@ -465,3 +465,14 @@ pub const trait BitboardIteratorExt: [const] Iterator<Item = Bitboard> + Sized +
 }
 
 const impl<I: [const] Iterator<Item = Bitboard> + [const] Destruct> BitboardIteratorExt for I {}
+
+/// Maps the specified bits into allowed bits (defined by mask).
+/// If the mask does not specify atleast the number of bits in
+/// needed for a complete mapping, the remaining bits are cut off.
+pub fn map_bits(mut bits: usize, mask: Bitboard) -> Bitboard {
+    mask.fold(Bitboard::empty(), |acc, pos| {
+        let val = bits & 1;
+        bits >>= 1;
+        acc | (val << pos)
+    })
+}

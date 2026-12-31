@@ -1,4 +1,4 @@
-use crate::core::{
+use crate::{
     color::colors,
     piece::{Piece, piece_type},
 };

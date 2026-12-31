@@ -1,7 +1,7 @@
 use crate::{
     impl_variants,
     misc::{ValueOutOfRangeError, ValueOutOfSetError, c_abs},
-    uci::tokens::Tokenizer,
+    tokens::Tokenizer,
 };
 use const_for::const_for;
 use core::{cmp::max, fmt, panic};
@@ -586,7 +586,7 @@ const impl From<Square> for DiagA8H1 {
 }
 
 pub mod pawn_utils {
-    use crate::core::{bitboard::Bitboard, color::colors};
+    use crate::{bitboard::Bitboard, color::colors};
 
     use super::*;
 
@@ -651,7 +651,7 @@ pub mod pawn_utils {
 
 pub mod castling {
     use super::*;
-    use crate::core::color::colors;
+    use crate::color::colors;
 
     #[inline]
     pub const fn castling_rank(c: Color) -> Rank {

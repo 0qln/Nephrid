@@ -17,12 +17,12 @@ use crate::core::{
 
 use super::{bitboard::Bitboard, color::Color, coordinates::Square, r#move::Move, position::Position};
 
-pub mod bishop;
+pub use chess::bishop;
 pub mod king;
 pub mod knight;
 pub mod pawn;
 pub mod queen;
-pub mod rook;
+pub use chess::rook;
 pub mod sliding_piece;
 
 #[cfg(test)] mod test;
@@ -408,17 +408,6 @@ pub fn map_quiets(targets: Bitboard, piece: Square) -> impl Iterator<Item = Move
 // todo:
 // read and optimize:
 // https://www.chessprogramming.org/Traversing_Subsets_of_a_Set
-
-/// Maps the specified bits into allowed bits (defined by mask).
-/// If the mask does not specify atleast the number of bits in
-/// needed for a complete mapping, the remaining bits are cut off.
-fn map_bits(mut bits: usize, mask: Bitboard) -> Bitboard {
-    mask.fold(Bitboard::empty(), |acc, pos| {
-        let val = bits & 1;
-        bits >>= 1;
-        acc | (val << pos)
-    })
-}
 
 /// convenience wrapper
 #[deprecated(since = "0.0.0", note = "use fold_moves instead")]

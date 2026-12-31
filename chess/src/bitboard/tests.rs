@@ -1,4 +1,4 @@
-use crate::core::{color::colors, coordinates::pawn_utils};
+use crate::{color::colors, coordinates::pawn_utils};
 
 use super::*;
 

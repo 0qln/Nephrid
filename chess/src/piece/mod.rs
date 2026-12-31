@@ -7,13 +7,11 @@ use std::{
 use thiserror::Error;
 
 use crate::{
-    core::color::{Color, colors},
+    color::{Color, colors},
     impl_variants,
-    misc::{InvalidValueError, ValueOutOfRangeError, ValueOutOfSetError},
-    uci::tokens::Tokenizer,
+    misc::{ValueOutOfRangeError, ValueOutOfSetError},
+    tokens::Tokenizer,
 };
-
-use super::r#move::MoveFlag;
 
 #[cfg(test)] mod test;
 
@@ -169,23 +167,6 @@ impl TryFrom<&mut Tokenizer<'_>> for PromoPieceType {
         match fen.skip_ws().next_char() {
             Some(c) => Self::try_from(c).map_err(Self::Error::InvalidToken),
             None => Err(Self::Error::MissingToken),
-        }
-    }
-}
-
-pub type PromoPieceConvertError = InvalidValueError<MoveFlag>;
-
-impl TryFrom<MoveFlag> for PromoPieceType {
-    type Error = PromoPieceConvertError;
-
-    fn try_from(flag: MoveFlag) -> Result<Self, Self::Error> {
-        if !flag.is_promo() {
-            Err(Self::Error::new(flag))
-        }
-        else {
-            let v = (flag.v() - 2) % 4 + 2;
-            let pt = PieceType { v };
-            Ok(PromoPieceType { v: pt })
         }
     }
 }
