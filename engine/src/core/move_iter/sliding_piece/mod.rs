@@ -1,5 +1,7 @@
 use std::ops::Try;
 
+use chess::{bishop::Bishop, magics::MagicGen, rook::Rook};
+
 use crate::core::{
     bitboard::{Bitboard, BitboardIteratorExt},
     color::Perspective,
@@ -20,6 +22,26 @@ pub trait SlidingAttacks {
 }
 
 pub trait SlidingPieceType: SlidingAttacks + IPieceType {}
+
+impl SlidingAttacks for Rook {
+    #[inline]
+    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { <Self as MagicGen>::compute_attacks(sq, occupancy) }
+
+    #[inline]
+    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { magics::rook_magics().get(sq).get(occupancy) }
+}
+
+impl SlidingPieceType for Rook {}
+
+impl SlidingAttacks for Bishop {
+    #[inline]
+    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { <Self as MagicGen>::compute_attacks(sq, occupancy) }
+
+    #[inline]
+    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { magics::bishop_magics().get(sq).get(occupancy) }
+}
+
+impl SlidingPieceType for Bishop {}
 
 #[inline(always)]
 pub fn fold_moves_for<B, F, R, P: Perspective, O: Options, T: SlidingPieceType>(

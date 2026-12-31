@@ -2,16 +2,13 @@ use std::mem::MaybeUninit;
 
 use rand::{RngCore, SeedableRng, rngs::SmallRng};
 
-use engine::core::move_iter::{
+use chess::{
     bishop::Bishop,
+    magics::{AttackTable, MagicGen, find_magics},
     rook::Rook,
-    sliding_piece::{
-        SlidingAttacks,
-        magics::{AttackTable, MagicGen, find_magics},
-    },
 };
 
-pub fn find_seeds<T: MagicGen + SlidingAttacks>() {
+pub fn find_seeds<T: MagicGen>() {
     let mut table: Box<MaybeUninit<AttackTable>> = Box::new_zeroed();
     let table = unsafe { table.assume_init_mut() };
     let mut seed = 0xdead_beef_u64;

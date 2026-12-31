@@ -2,7 +2,7 @@ use std::mem;
 
 use rand::{rngs::SmallRng, RngCore, SeedableRng};
 
-use crate::core::move_iter::{bishop::Bishop, rook::Rook, sliding_piece::SlidingAttacks};
+use crate::{bishop::Bishop, rook::Rook};
 
 use super::{find_magics, AttackTable, MagicGen};
 
@@ -16,7 +16,7 @@ pub fn find_bishop_seeds() {
     find_seeds::<Bishop>();
 }
 
-pub fn find_seeds<T: MagicGen + SlidingAttacks>() {
+pub fn find_seeds<T: MagicGen>() {
     let mut seed = 0xdead_beef;
     let mut min = u32::MAX;
     loop {

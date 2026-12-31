@@ -1,12 +1,12 @@
-use crate::core::{
+use crate::{
     bitboard::{Bitboard, BitboardIteratorExt},
     coordinates::{File, Rank, Square, compass_rose, files, ranks, squares},
-    move_iter::rook,
+    rook,
     piece::{IPieceType, PieceType, piece_type},
 };
 use const_for::const_for;
 
-use super::sliding_piece::{self, SlidingAttacks, SlidingPieceType, magics::MagicGen};
+use crate::magics::MagicGen;
 
 #[cfg(test)] mod tests;
 
@@ -33,6 +33,9 @@ impl Rook {
 }
 
 impl MagicGen for Rook {
+    #[inline]
+    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { rook::compute_attacks(sq, occupancy) }
+
     fn relevant_occupancy(sq: Square) -> Bitboard {
         !Bitboard::from(sq) & (Self::relevant_file(File::from(sq)) | Self::relevant_rank(Rank::from(sq)))
     }
@@ -45,20 +48,6 @@ impl MagicGen for Rook {
         (1 << max.pop_cnt()) as usize
     }
 }
-
-impl SlidingAttacks for Rook {
-    #[inline]
-    fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { rook::compute_attacks(sq, occupancy) }
-
-    #[allow(static_mut_refs)]
-    #[inline]
-    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard {
-        // Safety: The caller has to assert, that the table is initialized.
-        sliding_piece::magics::rook_magics().get(sq).get(occupancy)
-    }
-}
-
-impl SlidingPieceType for Rook {}
 
 /// Computes the attacks of the rook on the square `sq`.
 #[inline]

@@ -3,7 +3,7 @@ use core::fmt;
 use std::ops;
 use thiserror::Error;
 
-use crate::{impl_variants_with_assertion, misc::ValueOutOfSetError, uci::tokens::Tokenizer};
+use crate::{impl_variants_with_assertion, misc::ValueOutOfSetError, tokens::Tokenizer};
 
 #[derive(Eq, Copy, Clone, Default)]
 #[derive_const(PartialEq)]

@@ -33,18 +33,16 @@ use crate::{
 };
 use std::{error::Error, process};
 
-pub mod bitboard;
+pub use chess::{bitboard, color, coordinates, piece};
+
 pub mod castling;
 pub mod chrono;
-pub mod color;
 pub mod config;
-pub mod coordinates;
 pub mod depth;
 pub mod eval;
 pub mod r#move;
 pub mod move_iter;
 pub mod params;
-pub mod piece;
 pub mod ply;
 pub mod position;
 pub mod search;
