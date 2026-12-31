@@ -1,8 +1,8 @@
 //! PEXT-indexed sliding-piece attack tables.
 //!
 //! The index into a square's slice of the attack table is
-//! `pext(occupancy, relevant_occupancy(sq))`, so no magic numbers are needed and
-//! every slice is exactly `2^popcount(mask)` entries long.
+//! `pext(occupancy, relevant_occupancy(sq))`, so no magic numbers are needed
+//! and every slice is exactly `2^popcount(mask)` entries long.
 
 use crate::{
     bitboard::{Bitboard, map_bits},
@@ -30,7 +30,8 @@ impl Pext<'_> {
     #[cfg(target_feature = "bmi2")]
     #[inline(always)]
     pub fn get(&self, occupancy: Bitboard) -> Bitboard {
-        // Safety: pext over `mask` yields at most `2^popcount(mask) - 1`, which is the slice length - 1.
+        // Safety: pext over `mask` yields at most `2^popcount(mask) - 1`, which is the
+        // slice length - 1.
         unsafe { *self.ptr.get_unchecked(self.key(occupancy)) }
     }
 }
@@ -68,10 +69,14 @@ pub struct PextInfo {
 
 /// Appends the attacks of `T` for every square and occupancy subset to `table`.
 ///
-/// Entry `x` of a square's slice holds the attacks for occupancy `pdep(x, mask)`,
-/// which is what `map_bits` computes, so `pext(occ, mask)` indexes it.
+/// Entry `x` of a square's slice holds the attacks for occupancy `pdep(x,
+/// mask)`, which is what `map_bits` computes, so `pext(occ, mask)` indexes it.
 pub fn gen_pext<T: MagicGen>(table: &mut Vec<Bitboard>) -> [PextInfo; 64] {
-    let mut result = [PextInfo { off: 0, len: 0, mask: Bitboard::empty() }; 64];
+    let mut result = [PextInfo {
+        off: 0,
+        len: 0,
+        mask: Bitboard::empty(),
+    }; 64];
     for sq in squares::A1..=squares::H8 {
         let mask = T::relevant_occupancy(sq);
         let len = 1usize << mask.pop_cnt();

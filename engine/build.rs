@@ -9,7 +9,7 @@ use std::{env, fmt::Write, fs, mem::MaybeUninit, path::PathBuf};
 
 use chess::{
     bishop::Bishop,
-    magics::{AttackTable, ATTACK_TABLE_SIZE, MagicInfo, find_magics},
+    magics::{ATTACK_TABLE_SIZE, AttackTable, MagicInfo, find_magics},
     pext::{PEXT_ATTACK_TABLE_SIZE, PextInfo, gen_pext},
     rook::Rook,
 };
@@ -18,6 +18,12 @@ use rand::{SeedableRng, rngs::SmallRng};
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    write_magics(&out_dir);
+    write_pext(&out_dir);
+}
+
+fn write_magics(out_dir: &std::path::Path) {
     let mut table: Box<MaybeUninit<AttackTable>> = Box::new_zeroed();
     // Safety: all-zero bitboards are valid.
     let table = unsafe { table.assume_init_mut() };
@@ -44,10 +50,7 @@ fn main() {
         writeln!(src, "]);").unwrap();
     }
 
-    let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out_dir.join("magics.generated.rs"), src).unwrap();
-
-    write_pext(&out_dir);
 }
 
 fn write_pext(out_dir: &std::path::Path) {
