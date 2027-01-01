@@ -1,3 +1,8 @@
+// Opt into the old trait solver (like `engine`); the next-gen solver cannot
+// evaluate engine's generic_const_exprs tensor-dimension aliases.
+#![allow(incomplete_features)]
+#![feature(generic_const_exprs)]
+
 use crate::{
     caching::CachingConfig,
     data::build_dataloader,
