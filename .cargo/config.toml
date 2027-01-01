@@ -1,2 +1,5 @@
 [build]
-rustflags = ["-C", "target-cpu=native"]
+# -Znext-solver=coherence: keep the old trait solver everywhere. The new default
+# (-Znext-solver=globally) does not support generic_const_exprs, which chess and
+# engine use, and dependents like tuning fail to infer their const-generic types.
+rustflags = ["-C", "target-cpu=native", "-Znext-solver=coherence"]
