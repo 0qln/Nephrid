@@ -753,8 +753,8 @@ impl Tree {
             let branch_end = branch_start + old_node.branch_count.v as usize;
             let new_branch_start = back_buffer.branches.len() as u32;
 
-            for branch_idx in branch_start..branch_end {
-                let mut b = self.arena.branches[branch_idx].clone();
+            for b in &self.arena.branches[branch_start..branch_end] {
+                let mut b = b.clone();
                 b.node.index = 0;
                 back_buffer.branches.push(b);
             }
