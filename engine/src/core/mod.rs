@@ -1,12 +1,8 @@
 use crate::core::{
-    eval::{
-        StaticEvaluator,
-        hce::{self},
-    },
+    eval::hce::{self},
     params::{IParams, MctsHceParams},
     position::PieceInfoObserver,
     search::{
-        id,
         mcts::{self},
         score::Cp,
     },
@@ -380,8 +376,11 @@ pub fn execute_uci(engine: &mut Engine, command: impl Into<String>, cancellation
 
             Ok(())
         }
+        #[cfg(feature = "nnue")]
         Some("nnue") => {
             use color::perspectives::{Black, White};
+            use eval::StaticEvaluator;
+            use search::id;
 
             let pos = engine.game.position();
             let pieces = pos.piece_info();
