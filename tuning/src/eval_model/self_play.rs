@@ -96,10 +96,10 @@ pub enum UnfinishedGameHandling {
     Approx,
 }
 
-impl TryFrom<&str> for UnfinishedGameHandling {
-    type Error = String;
+impl std::str::FromStr for UnfinishedGameHandling {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.to_lowercase().as_str() {
             "discard" => Ok(Self::Discard),
             "draw" => Ok(Self::Draw),
@@ -542,7 +542,7 @@ pub fn self_play<P: PlayoutItem>(
 where
     P::Target: Clone,
 {
-    let unfinished_game_handling = UnfinishedGameHandling::try_from(config.unfinished_games.as_str())
+    let unfinished_game_handling = config.unfinished_games.parse::<UnfinishedGameHandling>()
         .map_err(|e| format!("Invalid config for unfinished games handling: {e}"))?;
 
     let mut decisions = Vec::<Decision<P::Target>>::new();
