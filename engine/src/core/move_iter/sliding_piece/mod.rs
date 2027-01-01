@@ -14,6 +14,7 @@ use crate::core::{
 use super::{map_captures, map_quiets, pin_mask};
 
 pub mod magics;
+#[cfg(target_feature = "bmi2")] pub mod pext;
 
 pub trait SlidingAttacks {
     fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard;
@@ -27,6 +28,11 @@ impl SlidingAttacks for Rook {
     #[inline]
     fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { <Self as MagicGen>::compute_attacks(sq, occupancy) }
 
+    #[cfg(target_feature = "bmi2")]
+    #[inline]
+    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { pext::rook_pext().get(sq).get(occupancy) }
+
+    #[cfg(not(target_feature = "bmi2"))]
     #[inline]
     fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { magics::rook_magics().get(sq).get(occupancy) }
 }
@@ -37,6 +43,11 @@ impl SlidingAttacks for Bishop {
     #[inline]
     fn compute_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { <Self as MagicGen>::compute_attacks(sq, occupancy) }
 
+    #[cfg(target_feature = "bmi2")]
+    #[inline]
+    fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { pext::bishop_pext().get(sq).get(occupancy) }
+
+    #[cfg(not(target_feature = "bmi2"))]
     #[inline]
     fn lookup_attacks(sq: Square, occupancy: Bitboard) -> Bitboard { magics::bishop_magics().get(sq).get(occupancy) }
 }
