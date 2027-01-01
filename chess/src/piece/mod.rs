@@ -33,6 +33,10 @@ impl Step for PieceType {
     fn forward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::forward_checked(start.v, count)?).ok() }
 
     fn backward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::backward_checked(start.v, count)?).ok() }
+
+    fn forward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::forward_checked(start, count).map_or((start, true), |x| (x, false)) }
+
+    fn backward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::backward_checked(start, count).map_or((start, true), |x| (x, false)) }
 }
 
 impl_variants! {
