@@ -570,7 +570,7 @@ pub fn execute_uci(engine: &mut Engine, command: impl Into<String>, cancellation
             execute_uci(engine, "go".to_owned(), cancellation_token.clone())?;
             execute_uci(engine, "go".to_owned(), cancellation_token.clone())?;
 
-            let dur = tokenizer.next_token().map(&str::parse::<u64>).and_then(Result::ok).unwrap_or(5);
+            let dur = tokenizer.next_token().map(str::parse::<u64>).and_then(Result::ok).unwrap_or(5);
             let dur = time::Duration::from_secs(dur);
             thread::sleep(dur);
 
