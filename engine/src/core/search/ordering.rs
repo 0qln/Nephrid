@@ -2,7 +2,6 @@ use std::{cmp::min, ops::Range};
 
 use std::ops::ControlFlow;
 
-use saturating_cast::SaturatingCast;
 
 use crate::{
     core::{

@@ -25,6 +25,7 @@
 #![feature(generic_const_exprs)]
 #![feature(impl_trait_in_bindings)]
 #![feature(int_roundings)]
+#![feature(integer_casts)]
 #![feature(iter_collect_into)]
 #![feature(macro_metavar_expr)]
 #![feature(slice_ptr_get)]
