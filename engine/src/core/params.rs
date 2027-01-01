@@ -92,7 +92,7 @@ macro_rules! const_params {
 
             // trait implementations
             $(
-                impl const $trait_name for [<C_ $name Params>] {
+                const impl $trait_name for [<C_ $name Params>] {
                     $(
                         #[inline(always)]
                         $trait_item

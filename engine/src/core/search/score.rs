@@ -1,6 +1,5 @@
 use std::{fmt, iter, marker::PhantomData, ops};
 
-use saturating_cast::{SaturatingCast, SaturatingElement};
 use static_assertions::const_assert;
 
 use crate::{
@@ -93,11 +92,10 @@ const impl<T: const Into<AnyScore>> ops::AddAssign<T> for AnyScore {
     }
 }
 
-impl SaturatingCast for AnyScore {}
-impl SaturatingElement<MoveScore> for AnyScore {
-    fn as_element(self) -> MoveScore {
+impl AnyScore {
+    pub fn saturating_cast(self) -> MoveScore {
         debug_assert_ne!(self, scores::NULL, "Cannot convert a NULL score to a MoveScore");
-        (self.v().clamp(MoveScore::MIN.into(), MoveScore::MAX.into())) as MoveScore
+        self.v().saturating_cast()
     }
 }
 

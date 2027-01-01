@@ -2,9 +2,6 @@
 resolver = "2"
 members = [ "benchmarking", "chess", "engine", "nephrid", "tuning", "seeds" ]
 
-[workspace.package]
-documentation = "https://github.com/0qln/Nephrid"
-
 [profile.test]
 opt-level = 2
 

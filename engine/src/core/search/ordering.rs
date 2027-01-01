@@ -2,7 +2,6 @@ use std::{cmp::min, ops::Range};
 
 use std::ops::ControlFlow;
 
-use saturating_cast::SaturatingCast;
 
 use crate::{
     core::{
@@ -329,7 +328,7 @@ pub mod stages {
         fn stage() -> RtStage { RtStage::GenerateCapturesAndPromos }
     }
     #[rustfmt::skip]
-    impl const move_iter::Options for GenerateCapturesAndPromos {
+    const impl move_iter::Options for GenerateCapturesAndPromos {
         fn quiet_checks() -> bool { false }
         fn quiet_nochecks() -> bool { false }
         fn capture_checks() -> bool { true }
@@ -364,7 +363,7 @@ pub mod stages {
         fn stage() -> RtStage { RtStage::GenerateQuiets }
     }
     #[rustfmt::skip]
-    impl const move_iter::Options for GenerateQuiets {
+    const impl move_iter::Options for GenerateQuiets {
         fn quiet_checks() -> bool { true }
         fn quiet_nochecks() -> bool { true }
         fn capture_checks() -> bool { false }

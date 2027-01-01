@@ -2336,7 +2336,6 @@ dependencies = [
  "rand_distr 0.5.1",
  "ringbuf",
  "rustc-hash 2.1.5",
- "saturating_cast",
  "static_assertions",
  "thiserror 2.0.30",
  "uom",
@@ -5479,12 +5478,6 @@ checksum = "12a6ebd73ed70d5308e19b371a2581cb424e0de118b87f988d71152a3cb2f79f"
 dependencies = [
  "regex",
 ]
-
-[[package]]
-name = "saturating_cast"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fc4972f129a0ea378b69fa7c186d63255606e362ad00795f00b869dea5265eb"
 
 [[package]]
 name = "scheduled-thread-pool"

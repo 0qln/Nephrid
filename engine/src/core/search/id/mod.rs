@@ -8,7 +8,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use saturating_cast::SaturatingCast;
 
 use crate::{
     core::{
@@ -133,6 +132,7 @@ impl StaticEvaluator for NnueEvaluator {
     fn observe_forward(&mut self) -> &mut impl PieceInfoObserver { self.accs.get_accs_mut(self.curr) }
     // observer backward does nothing, since we just pop to the latest state.
 
+    #[allow(clippy::large_unopt_stack_frames, reason = "NNUE network is loaded by value; pre-existing, newly linted")]
     fn try_from_config<C: Deref<Target = Configuration>>(cfg: C) -> Result<Self, impl fmt::Display> {
         let nnue_str = cfg.nnue_path();
         let nnue_bytes = if nnue_str.is_empty() {

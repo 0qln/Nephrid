@@ -202,6 +202,10 @@ impl Step for Square {
     fn forward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::forward_checked(start.v, count)?).ok() }
 
     fn backward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::backward_checked(start.v, count)?).ok() }
+
+    fn forward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::forward_checked(start, count).map_or((start, true), |x| (x, false)) }
+
+    fn backward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::backward_checked(start, count).map_or((start, true), |x| (x, false)) }
 }
 
 /// En passant target square is the square to which the capturing pawn is beeing
@@ -375,6 +379,10 @@ impl Step for Rank {
     fn forward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::forward_checked(start.v, count)?).ok() }
 
     fn backward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::backward_checked(start.v, count)?).ok() }
+
+    fn forward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::forward_checked(start, count).map_or((start, true), |x| (x, false)) }
+
+    fn backward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::backward_checked(start, count).map_or((start, true), |x| (x, false)) }
 }
 
 impl Rank {
@@ -457,6 +465,10 @@ impl Step for File {
     fn forward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::forward_checked(start.v, count)?).ok() }
 
     fn backward_checked(start: Self, count: usize) -> Option<Self> { Self::try_from(Step::backward_checked(start.v, count)?).ok() }
+
+    fn forward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::forward_checked(start, count).map_or((start, true), |x| (x, false)) }
+
+    fn backward_overflowing(start: Self, count: usize) -> (Self, bool) { Step::backward_checked(start, count).map_or((start, true), |x| (x, false)) }
 }
 
 pub type TFile = u8;
