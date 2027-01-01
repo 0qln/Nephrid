@@ -254,7 +254,8 @@ impl Move {
 
     #[inline]
     pub fn get_flag(&self) -> MoveFlag {
-        // Safety: The inner move flag bits are only ever set from a MoveFlag struct.
+        // Safety: The inner move flag bits are only ever set from a MoveFlag
+        // struct.
         unsafe {
             let val = (self.v & Move::MASK_FLAG) >> Move::SHIFT_FLAG;
             MoveFlag::try_from(val as u8).unwrap_unchecked()
@@ -282,16 +283,44 @@ impl From<Move> for (Square, Square, MoveFlag) {
     fn from(value: Move) -> Self { (value.get_from(), value.get_to(), value.get_flag()) }
 }
 
+/// A move as UCI writes it: from, to and the promotion piece. Other move
+/// representations (e.g. a separate move generator's) implement it to print
+/// their moves the way nephrid does.
+pub trait UciMove {
+    fn uci_from(&self) -> Square;
+    fn uci_to(&self) -> Square;
+    fn uci_promotion(&self) -> Option<PromoPieceType>;
+
+    /// The move in UCI notation, e.g. `e2e4`, `e7e8q`, or `e1g1` for castling.
+    fn uci(&self) -> Uci<'_, Self> { Uci(self) }
+}
+
+/// Displays a [`UciMove`] in UCI notation.
+pub struct Uci<'a, M: ?Sized>(&'a M);
+
+impl<M: UciMove + ?Sized> fmt::Display for Uci<'_, M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}", self.0.uci_from(), self.0.uci_to())?;
+        if let Some(promo) = self.0.uci_promotion() {
+            write!(f, "{promo}")?;
+        }
+        Ok(())
+    }
+}
+
+impl UciMove for Move {
+    fn uci_from(&self) -> Square { self.get_from() }
+    fn uci_to(&self) -> Square { self.get_to() }
+    fn uci_promotion(&self) -> Option<PromoPieceType> { PromoPieceType::try_from(self.get_flag()).ok() }
+}
+
 impl fmt::Display for Move {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.v == 0 {
             write!(f, "0000")
         }
-        else if let Ok(promo) = PromoPieceType::try_from(self.get_flag()) {
-            write!(f, "{}{}{}", self.get_from(), self.get_to(), promo)
-        }
         else {
-            write!(f, "{}{}", self.get_from(), self.get_to())
+            fmt::Display::fmt(&self.uci(), f)
         }
     }
 }
@@ -356,11 +385,11 @@ impl<'a> fmt::Display for SAN<'a> {
             let candidates = froms & pieces;
 
             if candidates.pop_cnt_gt_1() {
-                // Only investigate legality of the candidates once we found a pseudo legal
-                // candidate.
+                // Only investigate legality of the candidates once we found a
+                // pseudo legal candidate.
                 let legal_mask = fold_moves::<AllLegal, _, _, _>(self.context, Bitboard::empty(), |mut acc, mov| {
-                    // Accumilate all from-squares, where there exists a legal move that
-                    // has our to-square as destination.
+                    // Accumilate all from-squares, where there exists a legal
+                    // move that has our to-square as destination.
                     if mov.get_to() == to {
                         acc |= Bitboard::from(mov.get_from())
                     }
@@ -372,9 +401,10 @@ impl<'a> fmt::Display for SAN<'a> {
                 let candidates = candidates & legal_mask;
 
                 if candidates.pop_cnt_gt_1() {
-                    // First, if the moving pieces can be distinguished by their originating files,
-                    // the originating file letter of the moving piece is inserted immediately after
-                    // the moving piece letter.
+                    // First, if the moving pieces can be distinguished by their
+                    // originating files, the originating file letter of the
+                    // moving piece is inserted immediately after the moving
+                    // piece letter.
                     if candidates & Bitboard::from(from_file) == from_bb {
                         write!(f, "{from_file}")?;
                     }
@@ -417,9 +447,10 @@ impl<'a> fmt::Display for SAN<'a> {
                 let mut pos = self.context.clone();
                 pos.make_move(self.mov, &mut ());
 
-                // If the move is a checking move, the plus sign "+" is appended as a suffix to
-                // the basic SAN move notation; if the move is a checkmating move, the
-                // octothorpe sign "#" is appended instead.
+                // If the move is a checking move, the plus sign "+" is appended
+                // as a suffix to the basic SAN move notation; if the move is a
+                // checkmating move, the octothorpe sign "#" is appended
+                // instead.
                 f.write_char(if pos.has_legal_moves() { '+' } else { '#' })?;
             }
         }
@@ -461,10 +492,10 @@ impl<'a, 'b> TryFrom<StandardAlgebraicNotationParser<'a, 'b>> for Move {
         let us = parser.context.get_turn();
         let rank0 = if us == colors::WHITE { ranks::_1 } else { ranks::_8 };
 
-        // Castling is indicated by the special notations, "O-O" for kingside castling
-        // and "O-O-O" for queenside castling. While the FIDE handbook uses the
-        // digit zero, the SAN PGN-Standard requires the capital letter 'O' for its
-        // export format.
+        // Castling is indicated by the special notations, "O-O" for kingside
+        // castling and "O-O-O" for queenside castling. While the FIDE handbook
+        // uses the digit zero, the SAN PGN-Standard requires the capital letter
+        // 'O' for its export format.
         match san {
             "O-O" | "0-0" => {
                 return Ok(Move::new(
@@ -512,12 +543,13 @@ impl<'a, 'b> TryFrom<StandardAlgebraicNotationParser<'a, 'b>> for Move {
             )
         };
 
-        // Captures are denoted by the lower case letter "x" immediately prior to the
-        // destination square. Pawn captures with the omitted piece symbol, include the
-        // file letter of the originating square of the capturing pawn prior to the "x"
-        // character, even if not required for unambiguousness. Some SAN variations in
-        // printed media even omit the target rank if unambiguous, like dxe, which might
-        // not be accepted as input format.
+        // Captures are denoted by the lower case letter "x" immediately prior
+        // to the destination square. Pawn captures with the omitted piece
+        // symbol, include the file letter of the originating square of the
+        // capturing pawn prior to the "x" character, even if not required for
+        // unambiguousness. Some SAN variations in printed media even omit the
+        // target rank if unambiguous, like dxe, which might not be accepted as
+        // input format.
         let _is_capture = {
             if tok.peek_next_char() == Some('x') {
                 tok.next_char(); // consume
@@ -547,10 +579,12 @@ impl<'a, 'b> TryFrom<StandardAlgebraicNotationParser<'a, 'b>> for Move {
         // Coordinate square data
         let (from_file, from_rank, to) = {
             match (file_1, rank_1, file_2, rank_2) {
-                // If the only square information contains both file and rank, it's the to-square
+                // If the only square information contains both file and rank,
+                // it's the to-square
                 (Some(f), Some(r), None, None) => (None, None, Square::from((f, r))),
 
-                // If the second square information contains both file and rank, it's the to-square
+                // If the second square information contains both file and rank,
+                // it's the to-square
                 (f_1, r_1, Some(f), Some(r)) => (f_1, r_1, Square::from((f, r))),
 
                 // Otherwise, we are missing information for the to-square.
@@ -558,9 +592,10 @@ impl<'a, 'b> TryFrom<StandardAlgebraicNotationParser<'a, 'b>> for Move {
             }
         };
 
-        // A pawn promotion requires the information about the chosen piece, appended as
-        // trailing Piece letter behind the target square. The SAN PGN-Standard requires
-        // an equal sign ('=') immediately following the destination square.
+        // A pawn promotion requires the information about the chosen piece,
+        // appended as trailing Piece letter behind the target square. The SAN
+        // PGN-Standard requires an equal sign ('=') immediately following the
+        // destination square.
         let promo = {
             let token = tok.peek_next_char();
             if token == Some('=') {
