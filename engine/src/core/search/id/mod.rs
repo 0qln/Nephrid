@@ -3,8 +3,6 @@ use std::{
     cmp::{Reverse, max, min},
     convert::Infallible,
     ops::{ControlFlow, Deref},
-    path::PathBuf,
-    str::FromStr,
     time::{Duration, Instant},
 };
 
@@ -22,7 +20,6 @@ use crate::{
         eval::{
             GameResult, StaticEvaluator,
             hce::{self, TaperValue, bishop_pair, hygge_king, king_safety, material, mobility, passed_pawns},
-            nnue::{self, AccumulatorStack, EagerAccUpdates},
         },
         r#move::{MAX_LEGAL_MOVES, Move, MoveList},
         move_iter::{
@@ -91,11 +88,19 @@ impl StaticEvaluator for HceEvaluator {
     fn try_from_config<C: Deref<Target = Configuration>>(_cfg: C) -> Result<Self, Infallible> { Ok(Self) }
 }
 
+#[cfg(feature = "nnue")]
+use std::{path::PathBuf, str::FromStr};
+
+#[cfg(feature = "nnue")]
+use crate::core::eval::nnue::{self, AccumulatorStack, EagerAccUpdates};
+
+#[cfg(feature = "nnue")]
 pub struct NnueEvaluator {
     accs: AccumulatorStack<EagerAccUpdates>,
     curr: Depth,
 }
 
+#[cfg(feature = "nnue")]
 impl NnueEvaluator {
     fn new() -> Self {
         Self {
@@ -105,10 +110,12 @@ impl NnueEvaluator {
     }
 }
 
+#[cfg(feature = "nnue")]
 impl Default for NnueEvaluator {
     fn default() -> Self { Self::new() }
 }
 
+#[cfg(feature = "nnue")]
 impl StaticEvaluator for NnueEvaluator {
     fn eval<P: Perspective>(&mut self, _: &PieceInfo, _: Turn, _: EpTargetSquare, _: TaperValue) -> Score<P> {
         let nnue = nnue::get_nnue();

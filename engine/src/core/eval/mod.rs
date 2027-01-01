@@ -12,6 +12,7 @@ use crate::core::{
 };
 
 pub mod hce;
+#[cfg(feature = "nnue")]
 pub mod nnue;
 
 pub trait StaticEvaluator: Sized {
