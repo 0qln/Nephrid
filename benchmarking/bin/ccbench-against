@@ -56,7 +56,7 @@ if $need_base; then
     echo "Checking out $BASE_REF to build base..."
     git checkout "$BASE_REF"
     echo "Building base ($BASE_HASH)..."
-    cargo build --release --bin nephrid
+    nix develop --command bash -c "cargo build --release --bin nephrid"
     cp target/release/nephrid "$BASE_BIN"
     echo "Returning to $CURRENT_STATE..."
     git checkout "$CURRENT_STATE"
@@ -69,7 +69,7 @@ if $need_feat; then
     if [[ $(git rev-parse HEAD) != $(git rev-parse "$CURRENT_STATE") ]]; then
         git checkout "$CURRENT_STATE"
     fi
-    cargo build --release --bin nephrid
+    nix develop --command bash -c "cargo build --release --bin nephrid"
     cp target/release/nephrid "$FEAT_BIN"
 fi
 
