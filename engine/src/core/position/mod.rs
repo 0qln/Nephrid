@@ -163,7 +163,7 @@ impl StateStack {
     #[inline]
     pub const fn get_current(&self) -> &StateInfo {
         // Safety: The current index is always in range
-        unsafe { self.states.as_slice().get_unchecked(self.current) }
+        unsafe { self.states.get_unchecked(self.current) }
     }
 
     pub fn get_prev(&self, go_back: usize) -> Option<&StateInfo> {
