@@ -463,11 +463,7 @@ impl MctsStrategy for MctsTrainStrategy {
         // proven win/loss at root.
         let root = tree.node(tree.root());
         let root_value = root.value();
-        if root_value.is_proven_win() || root_value.is_proven_loss() {
-            return true;
-        }
-
-        false
+        root_value.is_proven_win() || root_value.is_proven_loss()
     }
 
     fn result(&mut self, tree: &mut Tree) -> Self::Result {
