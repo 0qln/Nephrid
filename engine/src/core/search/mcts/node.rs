@@ -252,41 +252,41 @@ pub mod node_state {
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
     pub struct Leaf;
     impl Any for Leaf {}
-    impl const Valid for Leaf {
+    const impl Valid for Leaf {
         fn state() -> NodeState { NodeState::Leaf }
         fn has_value() -> bool { true }
     }
-    impl const HasValue for Leaf {}
+    const impl HasValue for Leaf {}
 
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
     pub struct Terminal;
     impl Any for Terminal {}
-    impl const Valid for Terminal {
+    const impl Valid for Terminal {
         fn state() -> NodeState { NodeState::Terminal }
         fn has_value() -> bool { true }
     }
-    impl const HasValue for Terminal {}
-    impl const Expanded for Terminal {}
+    const impl HasValue for Terminal {}
+    const impl Expanded for Terminal {}
 
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
     pub struct Branching;
-    impl const Any for Branching {}
-    impl const Valid for Branching {
+    const impl Any for Branching {}
+    const impl Valid for Branching {
         fn state() -> NodeState { NodeState::Branching }
         fn has_value() -> bool { false }
     }
-    impl const HasBranches for Branching {}
-    impl const Expanded for Branching {}
+    const impl HasBranches for Branching {}
+    const impl Expanded for Branching {}
 
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
     pub struct Evaluated;
     impl Any for Evaluated {}
-    impl const Valid for Evaluated {
+    const impl Valid for Evaluated {
         fn state() -> NodeState { NodeState::Evaluated }
         fn has_value() -> bool { true }
     }
-    impl const HasValue for Evaluated {}
-    impl const HasBranches for Evaluated {}
+    const impl HasValue for Evaluated {}
+    const impl HasBranches for Evaluated {}
 
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
     pub struct Unknown;
