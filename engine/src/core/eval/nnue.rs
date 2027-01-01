@@ -534,4 +534,9 @@ fn input_index(sq: Square, pt: PieceType, c: Color) -> usize {
 
 const fn activation(x: TValue) -> TEval { screlu(x) }
 const fn crelu(x: TValue) -> TEval { TEval::from(x).clamp(0, TEval::from(QA)) }
-const fn screlu(x: TValue) -> TEval { crelu(x).pow(2) }
+// Not `.pow(2)`: since LLVM 23 that blocks auto-vectorization of the output
+// layer under fat LTO (~2x slower search).
+const fn screlu(x: TValue) -> TEval {
+    let c = crelu(x);
+    c * c
+}
