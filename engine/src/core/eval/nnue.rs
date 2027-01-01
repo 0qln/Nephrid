@@ -50,6 +50,7 @@ static mut NNUE: Network = unsafe { mem::transmute::<NetworkBytes, Network>(DEFA
 #[allow(static_mut_refs)]
 pub fn get_nnue() -> &'static Network { unsafe { &NNUE } }
 
+#[allow(clippy::large_unopt_stack_frames, reason = "NNUE network is loaded by value; pre-existing, newly linted")]
 pub fn read_net_bytes(path: &Path) -> Result<NetworkBytes, io::Error> {
     let mut f = File::open(path)?;
     let mut bytes = [0u8; size_of::<Network>()];
@@ -58,6 +59,7 @@ pub fn read_net_bytes(path: &Path) -> Result<NetworkBytes, io::Error> {
 }
 
 #[allow(static_mut_refs)]
+#[allow(clippy::large_unopt_stack_frames, reason = "NNUE network is loaded by value; pre-existing, newly linted")]
 pub fn set_nnue(bytes: NetworkBytes) -> Result<(), CheckNnueHealthError> {
     let net: Network = unsafe { mem::transmute::<NetworkBytes, Network>(bytes) };
     net.check_health()?;

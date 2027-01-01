@@ -54,6 +54,7 @@ pub const PEXT_ATTACK_TABLE_SIZE: usize = 102400 + 5248;
 pub struct PextAttackTable([Bitboard; PEXT_ATTACK_TABLE_SIZE]);
 
 impl PextAttackTable {
+    #[allow(clippy::large_unopt_stack_frames, reason = "only called in static initializers (const eval)")]
     pub const fn new(table: [Bitboard; PEXT_ATTACK_TABLE_SIZE]) -> Self { Self(table) }
 
     pub const fn slice(&self, off: usize, len: usize) -> &[Bitboard] { self.0.split_at(off).1.split_at(len).0 }
