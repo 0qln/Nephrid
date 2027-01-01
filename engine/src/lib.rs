@@ -30,7 +30,6 @@
 #![feature(slice_ptr_get)]
 #![feature(step_trait)]
 #![feature(stmt_expr_attributes)]
-#![feature(strip_circumfix)]
 #![feature(try_blocks)]
 #![feature(try_trait_v2)]
 #![feature(duration_millis_float)]

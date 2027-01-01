@@ -24,7 +24,6 @@
 #![feature(const_trait_impl)]
 #![feature(const_try)]
 #![feature(const_try_residual)]
-#![feature(debug_closure_helpers)]
 #![feature(derive_const)]
 #![feature(generic_const_exprs)]
 #![feature(impl_trait_in_bindings)]
