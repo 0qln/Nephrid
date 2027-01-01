@@ -3,7 +3,7 @@ use thiserror::Error;
 use super::turn::Turn;
 use crate::{core::color::colors, uci::tokens::Tokenizer};
 use core::fmt;
-use std::{num::ParseIntError, ops};
+use std::{num::ParseIntError, ops, str::FromStr};
 
 #[cfg(test)] pub mod test;
 
@@ -27,10 +27,10 @@ impl fmt::Display for FullMoveCount {
 
 pub type FullMoveCountParseError = ParseIntError;
 
-impl TryFrom<&str> for FullMoveCount {
-    type Error = FullMoveCountParseError;
+impl FromStr for FullMoveCount {
+    type Err = FullMoveCountParseError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.parse::<u16>() {
             Ok(v) => Ok(FullMoveCount { v }),
             Err(e) => Err(e),
@@ -56,7 +56,7 @@ impl TryFrom<&mut Tokenizer<'_>> for FullMoveCount {
 
     fn try_from(fen: &mut Tokenizer<'_>) -> Result<Self, Self::Error> {
         let peek = fen.peek_next_token().ok_or(Self::Error::MissingToken)?;
-        let val = Self::try_from(peek.val()).map_err(Self::Error::InvalidToken)?;
+        let val = peek.val().parse::<Self>().map_err(Self::Error::InvalidToken)?;
         peek.consume();
         Ok(val)
     }
@@ -100,10 +100,10 @@ impl From<(FullMoveCount, Turn)> for Ply {
 
 pub type PlyParseError = ParseIntError;
 
-impl TryFrom<&str> for Ply {
-    type Error = PlyParseError;
+impl FromStr for Ply {
+    type Err = PlyParseError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.parse::<u16>() {
             Ok(v) => Ok(Ply { v }),
             Err(e) => Err(e),
@@ -125,7 +125,7 @@ impl TryFrom<&mut Tokenizer<'_>> for Ply {
 
     fn try_from(fen: &mut Tokenizer<'_>) -> Result<Self, Self::Error> {
         let peek = fen.peek_next_token().ok_or(Self::Error::MissingToken)?;
-        let ply = Self::try_from(peek.val()).map_err(Self::Error::InvalidToken)?;
+        let ply = peek.val().parse::<Self>().map_err(Self::Error::InvalidToken)?;
         peek.consume();
         Ok(ply)
     }

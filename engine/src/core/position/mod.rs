@@ -13,6 +13,7 @@ use crate::core::{
 };
 use core::fmt;
 use std::{
+    str::FromStr,
     fmt::Write,
     hint::{self},
     ops::ControlFlow,
@@ -1631,7 +1632,7 @@ impl TryFrom<&mut Tokenizer<'_>> for ReducedPgn {
 
                     tags.push(PgnTagPair(static_key, clean_val));
                 }
-                Some(_) if let Some(token) = value.next_token() => moves.push(PgnMoveInfo::try_from(token)?),
+                Some(_) if let Some(token) = value.next_token() => moves.push(token.parse::<PgnMoveInfo>()?),
                 // end of stream
                 _ => {
                     break;
@@ -1723,9 +1724,9 @@ pub enum PgnResultValueParseError {
     InvalidValue(#[from] ValueOutOfSetError<&'static str>),
 }
 
-impl TryFrom<&str> for PgnResultValue {
-    type Error = PgnResultValueParseError;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+impl FromStr for PgnResultValue {
+    type Err = PgnResultValueParseError;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "1-0" => Ok(Self(Some(GameResult::Win { relative_to: colors::WHITE }))),
             "0-1" => Ok(Self(Some(GameResult::Win { relative_to: colors::BLACK }))),
@@ -1826,22 +1827,22 @@ pub enum PgnMoveInfoParseError {
     UnknownMoveInfoTokenError(String),
 }
 
-impl TryFrom<&str> for PgnMoveInfo {
-    type Error = PgnMoveInfoParseError;
+impl FromStr for PgnMoveInfo {
+    type Err = PgnMoveInfoParseError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if let Some(fmc_str) = value.strip_suffix("...") {
-            let fmc = FullMoveCount::try_from(fmc_str)?;
+            let fmc = fmc_str.parse::<FullMoveCount>()?;
             Ok(Self::MoveNumberIndication(fmc, colors::BLACK))
         }
         else if let Some(fmc_str) = value.strip_suffix('.') {
-            let fmc = FullMoveCount::try_from(fmc_str)?;
+            let fmc = fmc_str.parse::<FullMoveCount>()?;
             Ok(Self::MoveNumberIndication(fmc, colors::WHITE))
         }
         else if let Some(annotation) = value.strip_circumfix('(', ')') {
             Ok(Self::Annotation(annotation.trim().to_string()))
         }
-        else if let Ok(termination) = PgnResultValue::try_from(value) {
+        else if let Ok(termination) = value.parse::<PgnResultValue>() {
             Ok(Self::GameTerminationMarker(termination))
         }
         else {
@@ -2104,8 +2105,8 @@ impl<'a, 'b> TryFrom<EpdLineImport<'a, 'b>> for (Position, Vec<EpdOp>) {
         while epd.has_next_char() {
             let op = EpdOp::try_from(&mut *epd)?;
             match op.0.as_str() {
-                "hmvc" if let Ok(hmvc) = Ply::try_from(op.1.as_str()) => plys50 = hmvc,
-                "fmvn" if let Ok(fmvn) = FullMoveCount::try_from(op.1.as_str()) => fmc = fmvn,
+                "hmvc" if let Ok(hmvc) = op.1.parse::<Ply>() => plys50 = hmvc,
+                "fmvn" if let Ok(fmvn) = op.1.parse::<FullMoveCount>() => fmc = fmvn,
                 // todo: rc repetition count
                 _ => {}
             };
