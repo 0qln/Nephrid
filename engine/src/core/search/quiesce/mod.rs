@@ -318,7 +318,7 @@ impl<Q: QSearchParams> ScoreStage<stages::GenerateCapturesAndPromos> for MoveSco
 
         let see_score = ordering::see(pieces, mov, self.color);
         let psqt_score = ordering::psqt(self.phase, pt, from, to, flag, self.color);
-        let class = if see_score >= 0 { CaptureClass::Good } else { CaptureClass::Bad };
+        let class = if see_score + psqt_score >= 0 { CaptureClass::Good } else { CaptureClass::Bad };
 
         (class, ch_score + see_score + psqt_score)
     }
