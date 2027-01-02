@@ -25,22 +25,24 @@ const EVAL_POSITIONS: usize = 500;
 const TT_SIZE: usize = 22;
 const MAX_DEPTH: usize = 10; // 2^10 = 1024 [nodes/position]
 
-fn load_positions(limit: usize) -> Vec<Position> {
-    let epd_lines = {
-        let mut path = PathBuf::new();
-        path.push(var("PROJECT_ROOT").expect("Set the $PROJECT_ROOT variable"));
-        path.push("ccbench/in/books/popularpos_lichess_v3.epd");
-        fs::read_to_string(&path).expect("Couldn't read path")
-    };
+fn load_epd_lines(limit: usize) -> Vec<String> {
+    let mut path = PathBuf::new();
+    path.push(var("PROJECT_ROOT").expect("Set the $PROJECT_ROOT variable"));
+    path.push("ccbench/in/books/popularpos_lichess_v3.epd");
+    let content = fs::read_to_string(&path).expect("Couldn't read path");
+    content.lines().take(limit).map(str::to_owned).collect()
+}
 
+/// Positions store their root zobrist key from the moment they are parsed, so
+/// they have to be re-parsed after every `zobrist::force_init`.
+fn parse_positions(epd_lines: &[String]) -> Vec<Position> {
     epd_lines
-        .lines()
+        .iter()
         .filter_map(|l| {
             let mut tok = Tokenizer::new(l);
             let (pos, _ops) = EpdLineImport(&mut tok).try_into().ok()?;
             Some(pos)
         })
-        .take(limit)
         .collect()
 }
 
@@ -52,8 +54,8 @@ fn load_seed() -> u64 {
 fn find_seeds() {
     magics::init();
 
-    let mut all_positions: Vec<Position> = load_positions(EVAL_POSITIONS);
-    println!("Loaded {} positions into memory.", all_positions.len());
+    let epd_lines = load_epd_lines(EVAL_POSITIONS);
+    println!("Loaded {} positions into memory.", epd_lines.len());
 
     let moves_rng = || SmallRng::seed_from_u64(0x_dead_beef);
 
@@ -62,7 +64,7 @@ fn find_seeds() {
     let mut seed_i = 0;
 
     zobrist::force_init(SEED_BASELINE);
-    let mut best_r = test_seed(&mut all_positions, &mut moves_rng(), &mut tt, &SeedTestResult::worst());
+    let mut best_r = test_seed(&mut parse_positions(&epd_lines), &mut moves_rng(), &mut tt, &SeedTestResult::worst());
     println!(
         "\r\x1b[2K[+] base: {SEED_BASELINE}, collisions: {}, insertions: {}, collisions/insertion: {:.8e}",
         best_r.total_collisions,
@@ -77,7 +79,7 @@ fn find_seeds() {
         let _ = std::io::stdout().flush();
 
         zobrist::force_init(seed);
-        let r = test_seed(&mut all_positions, &mut moves_rng(), &mut tt, &best_r);
+        let r = test_seed(&mut parse_positions(&epd_lines), &mut moves_rng(), &mut tt, &best_r);
 
         if r.bound == Bound::Exact && r < best_r {
             let avg_rate = r.avg_collisions_per_insertion().unwrap_or(0.);
