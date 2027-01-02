@@ -168,6 +168,8 @@ impl<T> MoveScorer for T where
 pub struct MovePicker {
     move_gen: MoveGenerator,
     slice: Range<usize>,
+    /// The stage that produced the moves in `slice`.
+    slice_stage: RtStage,
     curr: usize,
     max_stage: RtStage,
 }
@@ -185,6 +187,7 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new_precomputed(RtStage::Done, moves),
             slice: 0..len,
+            slice_stage: RtStage::Done,
             curr: 0,
             max_stage: RtStage::Done,
         }
@@ -194,6 +197,7 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new(hash_move, killers),
             slice: Range::default(),
+            slice_stage: RtStage::YieldHashMove,
             curr: 0,
             max_stage: RtStage::Done,
         }
@@ -203,10 +207,14 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new(hash_move, killers),
             slice: Range::default(),
+            slice_stage: RtStage::YieldHashMove,
             curr: 0,
             max_stage,
         }
     }
+
+    /// The stage that produced the most recently yielded move.
+    pub fn slice_stage(&self) -> RtStage { self.slice_stage }
 
     pub fn next(&mut self, pos: &Position, scorer: &impl MoveScorer) -> Option<Move> {
         match pos.get_turn() {
@@ -237,6 +245,7 @@ impl MovePicker {
                     // we'd have to generate moves past the max stage
                     return None;
                 }
+                self.slice_stage = self.move_gen.stage;
                 match self.move_gen.next_for::<P>(pos, scorer) {
                     Err(MoveGenExhausted) => {
                         // move gen is done, there are no more moves

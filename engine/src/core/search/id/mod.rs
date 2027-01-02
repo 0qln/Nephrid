@@ -38,7 +38,7 @@ use crate::{
             },
             limit::UciLimit,
             mcts::eval::Quality,
-            ordering::{self, CaptureClass, MovePicker, MoveScore, ScoreStage, ScoredMove, stages},
+            ordering::{self, CaptureClass, MovePicker, MoveScore, RtStage, ScoreStage, ScoredMove, stages},
             quiesce::{self, QSearchParams, QSearcher},
             score::{AnyScore, Cp, Score, scores},
             strat::{UciArg, UciCp, UciCurrmove, UciDepth, UciNodes, UciNps, UciPondermove, UciPv, UciScore, UciSearchtime, UciSeldepth},
@@ -755,7 +755,7 @@ where
         let mut hh_searched_quiets = MoveList::new();
 
         while let Some(sm) = move_picker.next_with_score_for::<P>(pos, &self.scorer_for::<P>(tt_move, killers, phase)) {
-            let ScoredMove { mov: m, score: s } = sm;
+            let ScoredMove { mov: m, .. } = sm;
 
             if m == se_excluded_move {
                 continue;
@@ -814,8 +814,8 @@ where
                     e += 5;
                 }
 
-                // reduce depth for captures with negative see
-                if flag.is_capture() && s < 0 {
+                // reduce depth for bad captures
+                if move_picker.slice_stage() == RtStage::YieldBadCaptures {
                     r += 5;
                 }
 
