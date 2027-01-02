@@ -293,9 +293,9 @@ tunable_params! {
         ch_ordering_divisor: MoveScore {
             uci: "qs-ch-ordering-divisor",
             unit: UciInteger,
-            default: 8,
+            default: 512,
             min: 1,
-            max: 64,
+            max: 32767,
             getter: ch_ordering_divisor,
             to_raw: |v: MoveScore| v as i32,
             from_raw: |v: &i32| *v as MoveScore,
@@ -647,7 +647,7 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(166) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(16) }
-            fn ch_ordering_divisor(&self) -> MoveScore { 8 }
+            fn ch_ordering_divisor(&self) -> MoveScore { 512 }
         },
         policy: PolicyParams {
             fn policy_temperature(&self) -> f32 { 24.58 }
@@ -726,7 +726,7 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(166) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(16) }
-            fn ch_ordering_divisor(&self) -> MoveScore { 8 }
+            fn ch_ordering_divisor(&self) -> MoveScore { 512 }
         },
         id: IdParams {
             fn nmp_reduction(&self) -> Depth { Depth::new(2) }
@@ -768,7 +768,7 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(177) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(2) }
-            fn ch_ordering_divisor(&self) -> MoveScore { 8 }
+            fn ch_ordering_divisor(&self) -> MoveScore { 512 }
         },
         id: IdParams {
             fn nmp_reduction(&self) -> Depth { Depth::new(2) }
