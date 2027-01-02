@@ -202,6 +202,7 @@ where
             Command::ResetState => {
                 self.tt.clear();
                 self.hh.clear();
+                self.ch.clear();
 
                 Ok(())
             }
