@@ -755,7 +755,7 @@ where
         let mut ch_searched_captures = MoveList::new();
 
         while let Some(sm) = move_picker.next_with_score_for::<P>(pos, &self.scorer_for::<P>(tt_move, killers, phase)) {
-            let ScoredMove { mov: m, .. } = sm;
+            let ScoredMove { mov: m, score: s } = sm;
 
             if m == se_excluded_move {
                 continue;
@@ -814,8 +814,11 @@ where
                     e += 5;
                 }
 
-                // reduce depth for bad captures
-                if move_picker.slice_stage() == RtStage::YieldBadCaptures {
+                // reduce depth for bad captures. the root picker has no stages, its moves are
+                // scored by the previous iteration, so there we reduce the captures that
+                // scored below 0.
+                let is_bad = if kind == NodeKind::Root { s < 0 } else { move_picker.slice_stage() == RtStage::YieldBadCaptures };
+                if flag.is_capture() && is_bad {
                     r += 5;
                 }
 
