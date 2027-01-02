@@ -1194,11 +1194,7 @@ where
         {
             let moving_pt = pieces.get_piece(from).piece_type();
             let capt_pt = pieces.get_piece(capt_sq).piece_type();
-            let ch_score = self.ch.get(self.color, moving_pt, to, capt_pt);
-            let mvv = hce::piece_score(capt_pt).v() as MoveScore;
-            let lva = -ch_score.v() / self.params.ch_ordering_divisor();
-
-            mvv - lva
+            self.ch.get(self.color, moving_pt, to, capt_pt).v() / self.params.ch_ordering_divisor()
         }
         else {
             0

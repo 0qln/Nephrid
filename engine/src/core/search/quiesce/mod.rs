@@ -3,7 +3,7 @@ use crate::core::{
     depth::Depth,
     eval::{
         StaticEvaluator,
-        hce::{self, TaperValue, piece_score, tapered_psqt},
+        hce::{TaperValue, piece_score, tapered_psqt},
     },
     r#move::Move,
     piece::{PromoPieceType, piece_type},
@@ -351,11 +351,7 @@ impl<Q: QSearchParams> ScoreStage<stages::GenerateCapturesAndPromos> for MoveSco
             && is_capture
         {
             let capt_pt = pieces.get_piece(capt_sq).piece_type();
-            let ch_score = self.ch.get(self.color, pt, to, capt_pt);
-            let mvv = hce::piece_score(capt_pt).v() as MoveScore;
-            let lva = -ch_score.v() / self.params.ch_ordering_divisor();
-
-            mvv - lva
+            self.ch.get(self.color, pt, to, capt_pt).v() / self.params.ch_ordering_divisor()
         }
         else {
             0
