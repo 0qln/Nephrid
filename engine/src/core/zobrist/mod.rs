@@ -8,7 +8,7 @@ use super::{
     bitboard::Bitboard,
     castling::CastlingRights,
     coordinates::{EpCaptureSquare, File, Square},
-    piece::Piece,
+    piece::{Piece, piece_type},
     position::Position,
     turn::Turn,
 };
@@ -92,6 +92,7 @@ impl_op!(^ |l: Hash, r: u64| -> Hash { Hash { v: l.v ^ r } });
 impl From<&Position> for Hash {
     fn from(pos: &Position) -> Self {
         Bitboard::full()
+            .filter(|&sq| pos.get_piece(sq).piece_type() != piece_type::NONE)
             .fold(Hash::default(), |mut acc, sq| acc.toggle_piece_sq(sq, pos.get_piece(sq)))
             .toggle_ep_square(pos.get_ep_capture_square())
             .toggle_castling(pos.get_castling())

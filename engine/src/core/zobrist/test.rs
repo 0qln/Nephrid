@@ -152,3 +152,16 @@ fn place_piece_and_remove_out_of_order_hash_only() {
     let key_end = key;
     assert_eq!(key_begin, key_end);
 }
+
+#[test]
+fn incremental_key_matches_recomputed() {
+    magics::init();
+    zobrist::init();
+    let mut pos = Position::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
+    use move_flags::*;
+    use squares::*;
+    pos.make_move(Move::new(G1, F3, QUIET), &mut ());
+    assert_eq!(pos.get_key(), zobrist::Hash::from(&pos));
+    pos.make_move(Move::new(E7, E5, DOUBLE_PAWN_PUSH), &mut ());
+    assert_eq!(pos.get_key(), zobrist::Hash::from(&pos));
+}
