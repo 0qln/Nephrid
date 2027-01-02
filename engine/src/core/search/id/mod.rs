@@ -972,6 +972,9 @@ where
                     break;
                 }
             }
+            else {
+                // fail low
+            }
 
             curr += 1;
 
