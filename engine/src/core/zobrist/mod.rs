@@ -8,7 +8,7 @@ use super::{
     bitboard::Bitboard,
     castling::CastlingRights,
     coordinates::{EpCaptureSquare, File, Square},
-    piece::Piece,
+    piece::{Piece, piece_type},
     position::Position,
     turn::Turn,
 };
@@ -92,6 +92,7 @@ impl_op!(^ |l: Hash, r: u64| -> Hash { Hash { v: l.v ^ r } });
 impl From<&Position> for Hash {
     fn from(pos: &Position) -> Self {
         Bitboard::full()
+            .filter(|&sq| pos.get_piece(sq).piece_type() != piece_type::NONE)
             .fold(Hash::default(), |mut acc, sq| acc.toggle_piece_sq(sq, pos.get_piece(sq)))
             .toggle_ep_square(pos.get_ep_capture_square())
             .toggle_castling(pos.get_castling())
@@ -103,13 +104,16 @@ static mut HASHER: Hasher = unsafe { mem::zeroed() };
 
 static INIT: Once = Once::new();
 
-#[allow(static_mut_refs)]
-pub fn init() { INIT.call_once(|| unsafe { HASHER.init(14278029879823863027) }); }
+/// The seed the engine's zobrist keys are generated from.
+pub const SEED: u64 = 4835099329489980584;
 
 #[allow(static_mut_refs)]
-pub fn force_init(seed: u64) { unsafe { HASHER.init(seed) }; }
+pub fn init() { INIT.call_once(|| unsafe { HASHER = Hasher::new(SEED) }); }
 
-struct Hasher {
+#[allow(static_mut_refs)]
+pub fn force_init(seed: u64) { unsafe { HASHER = Hasher::new(seed) }; }
+
+pub struct Hasher {
     piece_sq: [[u64; 14]; 64],
     en_passant: [u64; 8],
     castling: [u64; 16],
@@ -117,11 +121,25 @@ struct Hasher {
 }
 
 impl Hasher {
-    pub fn init(&mut self, seed: u64) {
+    pub fn new(seed: u64) -> Self {
         let mut rng = SmallRng::seed_from_u64(seed);
-        self.piece_sq = [[0; 14]; 64].map(|pieces| pieces.map(|_| rng.next_u64()));
-        self.en_passant = [0; 8].map(|_| rng.next_u64());
-        self.castling = [0; 16].map(|_| rng.next_u64());
-        self.stm = rng.next_u64();
+        Self {
+            piece_sq: [[0; 14]; 64].map(|pieces| pieces.map(|_| rng.next_u64())),
+            en_passant: [0; 8].map(|_| rng.next_u64()),
+            castling: [0; 16].map(|_| rng.next_u64()),
+            stm: rng.next_u64(),
+        }
+    }
+
+    /// All keys that can contribute to a hash. Excludes the keys for
+    /// `piece_type::NONE`, which are never hashed.
+    pub fn keys(&self) -> impl Iterator<Item = u64> {
+        let first_piece = Piece::from((colors::WHITE, piece_type::PAWN)).v() as usize;
+        self.piece_sq
+            .iter()
+            .flat_map(move |pieces| pieces[first_piece..].iter().copied())
+            .chain(self.en_passant)
+            .chain(self.castling)
+            .chain([self.stm])
     }
 }
