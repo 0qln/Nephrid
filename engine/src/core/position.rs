@@ -1219,7 +1219,8 @@ impl Position {
 
         // update castling rights in the hash, if they have changed.
         if next_state.castling != curr_state.castling {
-            next_state.key.toggle_castling(curr_state.castling).toggle_castling(next_state.castling);
+            next_state.key.toggle_castling(curr_state.castling);
+            next_state.key.toggle_castling(next_state.castling);
         }
 
         // update state stack

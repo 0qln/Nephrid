@@ -165,3 +165,33 @@ fn incremental_key_matches_recomputed() {
     pos.make_move(Move::new(E7, E5, DOUBLE_PAWN_PUSH), &mut ());
     assert_eq!(pos.get_key(), zobrist::Hash::from(&pos));
 }
+
+#[test]
+fn incremental_key_matches_recomputed_in_random_playouts() {
+    use crate::core::r#move::MoveList;
+    use rand::{Rng, SeedableRng, rngs::SmallRng};
+
+    magics::init();
+    zobrist::init();
+
+    let mut rng = SmallRng::seed_from_u64(0);
+    for fen in [
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
+    ] {
+        for _ in 0..100 {
+            let mut pos = Position::from_fen(fen).unwrap();
+            let mut moves_played = vec![];
+            for _ in 0..60 {
+                let moves = pos.collect_legals(MoveList::new());
+                if moves.is_empty() {
+                    break;
+                }
+                let mov = moves.as_slice()[rng.random_range(0..moves.len() as usize)];
+                pos.make_move(mov, &mut ());
+                moves_played.push(mov);
+                assert_eq!(pos.get_key(), zobrist::Hash::from(&pos), "fen: {fen}, moves: {moves_played:?}");
+            }
+        }
+    }
+}
