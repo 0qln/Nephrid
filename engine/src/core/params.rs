@@ -290,46 +290,6 @@ tunable_params! {
             to_raw: |t: TaperValue| t.v(),
             from_raw: |v: &i32| TaperValue::new(*v),
         },
-        ch_penalty_base: THistoryScore {
-            uci: "qs-ch-penalty-base",
-            unit: UciInteger,
-            default: 25,
-            min: 0,
-            max: 100,
-            getter: ch_penalty_base,
-            to_raw: |v: THistoryScore| v as i32,
-            from_raw: |v: &i32| *v as THistoryScore,
-        },
-        ch_penalty_depth_factor: THistoryScore {
-            uci: "qs-ch-penalty-depth-factor",
-            unit: UciInteger,
-            default: 2,
-            min: 0,
-            max: 20,
-            getter: ch_penalty_depth_factor,
-            to_raw: |v: THistoryScore| v as i32,
-            from_raw: |v: &i32| *v as THistoryScore,
-        },
-        ch_bonus_base: THistoryScore {
-            uci: "qs-ch-bonus-base",
-            unit: UciInteger,
-            default: 40,
-            min: 0,
-            max: 200,
-            getter: ch_bonus_base,
-            to_raw: |v: THistoryScore| v as i32,
-            from_raw: |v: &i32| *v as THistoryScore,
-        },
-        ch_bonus_depth_factor: THistoryScore {
-            uci: "qs-ch-bonus-depth-factor",
-            unit: UciInteger,
-            default: 4,
-            min: 0,
-            max: 20,
-            getter: ch_bonus_depth_factor,
-            to_raw: |v: THistoryScore| v as i32,
-            from_raw: |v: &i32| *v as THistoryScore,
-        },
         ch_ordering_divisor: MoveScore {
             uci: "qs-ch-ordering-divisor",
             unit: UciInteger,
@@ -687,10 +647,6 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(166) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(16) }
-            fn ch_penalty_base(&self) -> THistoryScore { 25 }
-            fn ch_penalty_depth_factor(&self) -> THistoryScore { 2 }
-            fn ch_bonus_base(&self) -> THistoryScore { 40 }
-            fn ch_bonus_depth_factor(&self) -> THistoryScore { 4 }
             fn ch_ordering_divisor(&self) -> MoveScore { 8 }
         },
         policy: PolicyParams {
@@ -770,10 +726,6 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(166) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(16) }
-            fn ch_penalty_base(&self) -> THistoryScore { 25 }
-            fn ch_penalty_depth_factor(&self) -> THistoryScore { 2 }
-            fn ch_bonus_base(&self) -> THistoryScore { 40 }
-            fn ch_bonus_depth_factor(&self) -> THistoryScore { 4 }
             fn ch_ordering_divisor(&self) -> MoveScore { 8 }
         },
         id: IdParams {
@@ -816,10 +768,6 @@ const_params! {
         qsearch: QSearchParams {
             fn futility_margin(&self) -> AnyScore { AnyScore::new(177) }
             fn delta_pruning_threshold(&self) -> TaperValue { TaperValue::new(2) }
-            fn ch_penalty_base(&self) -> THistoryScore { 26 }
-            fn ch_penalty_depth_factor(&self) -> THistoryScore { 0 }
-            fn ch_bonus_base(&self) -> THistoryScore { 32 }
-            fn ch_bonus_depth_factor(&self) -> THistoryScore { 4 }
             fn ch_ordering_divisor(&self) -> MoveScore { 8 }
         },
         id: IdParams {
