@@ -105,7 +105,7 @@ static mut HASHER: Hasher = unsafe { mem::zeroed() };
 static INIT: Once = Once::new();
 
 /// The seed the engine's zobrist keys are generated from.
-pub const SEED: u64 = 9140452822872800724;
+pub const SEED: u64 = 4835099329489980584;
 
 #[allow(static_mut_refs)]
 pub fn init() { INIT.call_once(|| unsafe { HASHER = Hasher::new(SEED) }); }
