@@ -753,6 +753,7 @@ where
         let mut curr = 0;
 
         let mut hh_searched_quiets = MoveList::new();
+        let mut ch_searched_captures = MoveList::new();
 
         while let Some(sm) = move_picker.next_with_score_for::<P>(pos, &self.scorer_for::<P>(tt_move, killers, phase)) {
             let ScoredMove { mov: m, .. } = sm;
@@ -936,25 +937,40 @@ where
                         }
                     }
 
+                    // update ch
+                    {
+                        // penalize captures that were expected but failed to cause a cutoff,
+                        // regardless of whether the cutoff move is a capture or a quiet
+                        let ch_penalty = HistoryScore::new(
+                            ScorerParams::ch_penalty_base(&self.params)
+                                + ScorerParams::ch_penalty_depth_factor(&self.params) * depth.v() as THistoryScore,
+                        );
+                        for &searched_capture in ch_searched_captures.as_slice() {
+                            let (from, to, _) = searched_capture.into();
+                            let capt_sq = searched_capture
+                                .get_capture_sq()
+                                .expect("only captures are pushed, so there should be a capt square.");
+                            let moving_pt = pos.get_piece(from).piece_type();
+                            let capt_pt = pos.get_piece(capt_sq).piece_type();
+                            self.ch.update_for::<P>(moving_pt, to, capt_pt, -ch_penalty);
+                        }
+
+                        // reward capture history heuristic
+                        if is_capture && !is_promo {
+                            let ch_bonus = HistoryScore::new(
+                                ScorerParams::ch_bonus_base(&self.params)
+                                    + ScorerParams::ch_bonus_depth_factor(&self.params) * depth.v() as THistoryScore,
+                            );
+                            let capt_sq = m
+                                .get_capture_sq()
+                                .expect("we only get here if its a capture, which means it should also have a capt square. ");
+                            let capt_pt = pos.get_piece(capt_sq).piece_type();
+                            self.ch.update_for::<P>(moving_pt, to, capt_pt, ch_bonus);
+                        }
+                    }
+
                     // fail high
                     break;
-                }
-            }
-            else {
-                // fail low
-
-                // penalize capture history heuristic that were expected but failed to not fail
-                // low
-                if is_capture && !is_promo {
-                    let ch_bonus = HistoryScore::new(
-                        ScorerParams::ch_penalty_base(&self.params)
-                            + ScorerParams::ch_penalty_depth_factor(&self.params) * depth.v() as THistoryScore,
-                    );
-                    let capt_sq = m
-                        .get_capture_sq()
-                        .expect("we only get here if its a capture, which means it should also have a capt square. ");
-                    let capt_pt = pos.get_piece(capt_sq).piece_type();
-                    self.ch.update_for::<P>(moving_pt, to, capt_pt, -ch_bonus);
                 }
             }
 
@@ -965,21 +981,12 @@ where
             if !is_capture && !is_promo {
                 hh_searched_quiets.push(m);
             }
-        }
 
-        // update ch
-        let (bm_from, bm_to, bm_flag) = best_move.into();
-        if bm_flag.is_capture() && !bm_flag.is_promo() {
-            // reward capture history heuristic
-            let ch_bonus = HistoryScore::new(
-                ScorerParams::ch_bonus_base(&self.params) + ScorerParams::ch_bonus_depth_factor(&self.params) * depth.v() as THistoryScore,
-            );
-            let capt_sq = best_move
-                .get_capture_sq()
-                .expect("we only get here if its a capture, which means it should also have a capt square. ");
-            let capt_pt = pos.get_piece(capt_sq).piece_type();
-            let moving_pt = pos.get_piece(bm_from).piece_type();
-            self.ch.update_for::<P>(moving_pt, bm_to, capt_pt, ch_bonus);
+            // captures that were searched without causing a cutoff, penalized if a later
+            // move does.
+            if is_capture && !is_promo {
+                ch_searched_captures.push(m);
+            }
         }
 
         self.tt.try_insert(TTEntry {
@@ -1142,13 +1149,13 @@ pub struct SearchEntry {
 pub const trait ScorerParams {
     fn hh_weight(&self) -> i32;
     fn total_weight(&self) -> i32 { 128 }
-    /// Base penalty applied to a capture that failed low.
+    /// Base penalty applied to the captures searched before a beta cutoff.
     fn ch_penalty_base(&self) -> THistoryScore;
-    /// Per-depth increment of the capture-history fail-low penalty.
+    /// Per-depth increment of the capture-history penalty.
     fn ch_penalty_depth_factor(&self) -> THistoryScore;
-    /// Base bonus applied to the best capture.
+    /// Base bonus applied to a capture causing a beta cutoff.
     fn ch_bonus_base(&self) -> THistoryScore;
-    /// Per-depth increment of the best-capture bonus.
+    /// Per-depth increment of the capture-history bonus.
     fn ch_bonus_depth_factor(&self) -> THistoryScore;
     /// Divisor applied to the capture-history score during move ordering.
     fn ch_ordering_divisor(&self) -> MoveScore;
