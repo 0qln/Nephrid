@@ -12,7 +12,7 @@ use crate::core::{
     search::{
         data::{HistoryScore, ReplacementStrategy, THistoryScore, TTBound, TTDepth, TTKey, TTMove, TTScore, TTStaticEval, TranspositionTable},
         id::{self, Bound},
-        ordering::{self, MovePicker, MoveScore, RtStage, Stage},
+        ordering::{self, CaptureClass, MovePicker, MoveScore, RtStage, ScoreStage, stages},
         score::{AnyScore, Score, scores},
         tree::NodeType,
     },
@@ -326,59 +326,67 @@ struct MoveScorer<'a, Q> {
     ch: &'a id::CH,
     params: Q,
 }
-impl<Q: QSearchParams> ordering::MoveScorer for MoveScorer<'_, Q> {
-    fn score<S: Stage>(&self, pos: &Position, mov: Move) -> MoveScore {
-        match S::stage() {
-            ordering::RtStage::YieldHashMove => {
-                debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
-                0
-            }
-            ordering::RtStage::GenerateCapturesAndPromos | ordering::RtStage::YieldGoodCapturesAndPromos | ordering::RtStage::YieldBadCaptures => {
-                let (from, to, flag) = mov.into();
-                let pieces = pos.piece_info();
-                let piece = pieces.get_piece(from);
-                let pt = piece.piece_type(); // todo: what if the pt is a pawn that would promote if he captures?
-                // todo: we are capturing a piece which also had a psqt in the position. see
-                // doesn't do psqt so we should probably add that as a bonus here aswell.
-                let is_capture = flag.is_capture();
-                let is_promo = flag.is_promo();
+impl<Q> ScoreStage<stages::YieldHashMove> for MoveScorer<'_, Q> {
+    fn score(&self, _pos: &Position, mov: Move) -> MoveScore {
+        debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
+        0
+    }
+}
 
-                // todo: should we score promo captures via ch here? gotta benchmark
-                // probe capture scores in the history tables
-                let ch_score = if let Some(capt_sq) = mov.get_capture_sq()
-                    && !is_promo
-                    && is_capture
-                {
-                    let capt_pt = pieces.get_piece(capt_sq).piece_type();
-                    let ch_score = self.ch.get(self.color, pt, to, capt_pt);
-                    let mvv = hce::piece_score(capt_pt).v() as MoveScore;
-                    let lva = -ch_score.v() / self.params.ch_ordering_divisor();
+impl<Q: QSearchParams> ScoreStage<stages::GenerateCapturesAndPromos> for MoveScorer<'_, Q> {
+    fn score(&self, pos: &Position, mov: Move) -> (CaptureClass, MoveScore) {
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let piece = pieces.get_piece(from);
+        let pt = piece.piece_type(); // todo: what if the pt is a pawn that would promote if he captures?
+        // todo: we are capturing a piece which also had a psqt in the position. see
+        // doesn't do psqt so we should probably add that as a bonus here aswell.
+        let is_capture = flag.is_capture();
+        let is_promo = flag.is_promo();
 
-                    mvv - lva
-                } else { 0 };
+        // todo: should we score promo captures via ch here? gotta benchmark
+        // probe capture scores in the history tables
+        let ch_score = if let Some(capt_sq) = mov.get_capture_sq()
+            && !is_promo
+            && is_capture
+        {
+            let capt_pt = pieces.get_piece(capt_sq).piece_type();
+            let ch_score = self.ch.get(self.color, pt, to, capt_pt);
+            let mvv = hce::piece_score(capt_pt).v() as MoveScore;
+            let lva = -ch_score.v() / self.params.ch_ordering_divisor();
 
-                let see_score = ordering::see(pieces, mov, self.color);
-                let psqt_score = ordering::psqt(self.phase, pt, from, to, flag, self.color);
-
-                ch_score + see_score + psqt_score
-            }
-            ordering::RtStage::YieldKillers => todo!("we don't yet have killers in qsearch"),
-            ordering::RtStage::GenerateQuiets | ordering::RtStage::YieldQuiets => {
-                debug_assert!(
-                    pos.get_check_state() != CheckState::None,
-                    "we should never be generating quiets in qsearch if we're not in check"
-                );
-
-                let (from, to, flag) = mov.into();
-                let pieces = pos.piece_info();
-                let piece = pieces.get_piece(from);
-                let pt = piece.piece_type(); // todo: what if the pt is a pawn that would promote?
-
-                // todo: history heuristic
-
-                ordering::psqt(self.phase, pt, from, to, flag, self.color)
-            }
-            ordering::RtStage::Done => todo!("why are we scoring Done??"),
+            mvv - lva
         }
+        else {
+            0
+        };
+
+        let see_score = ordering::see(pieces, mov, self.color);
+        let psqt_score = ordering::psqt(self.phase, pt, from, to, flag, self.color);
+        let class = if see_score >= 0 { CaptureClass::Good } else { CaptureClass::Bad };
+
+        (class, ch_score + see_score + psqt_score)
+    }
+}
+
+impl<Q> ScoreStage<stages::YieldKillers> for MoveScorer<'_, Q> {
+    fn score(&self, _pos: &Position, _mov: Move) -> MoveScore { todo!("we don't yet have killers in qsearch") }
+}
+
+impl<Q> ScoreStage<stages::GenerateQuiets> for MoveScorer<'_, Q> {
+    fn score(&self, pos: &Position, mov: Move) -> MoveScore {
+        debug_assert!(
+            pos.get_check_state() != CheckState::None,
+            "we should never be generating quiets in qsearch if we're not in check"
+        );
+
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let piece = pieces.get_piece(from);
+        let pt = piece.piece_type(); // todo: what if the pt is a pawn that would promote?
+
+        // todo: history heuristic
+
+        ordering::psqt(self.phase, pt, from, to, flag, self.color)
     }
 }

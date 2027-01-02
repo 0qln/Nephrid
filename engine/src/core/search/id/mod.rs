@@ -38,7 +38,7 @@ use crate::{
             },
             limit::UciLimit,
             mcts::eval::Quality,
-            ordering::{self, MovePicker, MoveScore, MoveScorer, RtStage, ScoredMove, Stage},
+            ordering::{self, CaptureClass, MovePicker, MoveScore, ScoreStage, ScoredMove, stages},
             quiesce::{self, QSearchParams, QSearcher},
             score::{AnyScore, Cp, Score, scores},
             strat::{UciArg, UciCp, UciCurrmove, UciDepth, UciNodes, UciNps, UciPondermove, UciPv, UciScore, UciSearchtime, UciSeldepth},
@@ -1164,84 +1164,96 @@ pub struct Scorer<'a, X: IParams> {
     pub params: X::Ref,
 }
 
-impl<X: IParams> MoveScorer for Scorer<'_, X>
+// no need to score hashmove, there's only 1
+impl<X: IParams> ScoreStage<stages::YieldHashMove> for Scorer<'_, X> {
+    #[inline(always)]
+    fn score(&self, _pos: &Position, mov: Move) -> MoveScore {
+        debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
+        0
+    }
+}
+
+// captures and promos, classified by see and ordered by see and capture
+// history.
+impl<X: IParams> ScoreStage<stages::GenerateCapturesAndPromos> for Scorer<'_, X>
 where
     X::Ref: ScorerParams,
 {
     #[inline(always)]
-    fn score<S: Stage>(&self, pos: &Position, mov: Move) -> MoveScore {
-        match S::stage() {
-            // no need to score hashmove, there's only 1
-            RtStage::YieldHashMove => {
-                debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
-                0
-            }
+    fn score(&self, pos: &Position, mov: Move) -> (CaptureClass, MoveScore) {
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let is_capture = flag.is_capture();
+        let is_promo = flag.is_promo();
 
-            // captures and promos, ordered by see value.
-            RtStage::GenerateCapturesAndPromos | RtStage::YieldGoodCapturesAndPromos | RtStage::YieldBadCaptures => {
-                let (from, to, flag) = mov.into();
-                let pieces = pos.piece_info();
-                let is_capture = flag.is_capture();
-                let is_promo = flag.is_promo();
+        // todo: should we score promo captures via ch here? gotta benchmark
+        // probe capture scores in the history tables
+        let ch_score = if let Some(capt_sq) = mov.get_capture_sq()
+            && !is_promo
+            && is_capture
+        {
+            let moving_pt = pieces.get_piece(from).piece_type();
+            let capt_pt = pieces.get_piece(capt_sq).piece_type();
+            let ch_score = self.ch.get(self.color, moving_pt, to, capt_pt);
+            let mvv = hce::piece_score(capt_pt).v() as MoveScore;
+            let lva = -ch_score.v() / self.params.ch_ordering_divisor();
 
-                // todo: should we score promo captures via ch here? gotta benchmark
-                // probe capture scores in the history tables
-                let ch_score = if let Some(capt_sq) = mov.get_capture_sq()
-                    && !is_promo
-                    && is_capture
-                {
-                    let moving_pt = pieces.get_piece(from).piece_type();
-                    let capt_pt = pieces.get_piece(capt_sq).piece_type();
-                    let ch_score = self.ch.get(self.color, moving_pt, to, capt_pt);
-                    let mvv = hce::piece_score(capt_pt).v() as MoveScore;
-                    let lva = -ch_score.v() / self.params.ch_ordering_divisor();
-
-                    mvv - lva
-                }
-                else {
-                    0
-                };
-
-                // fallback to see for moves without ch_score or promos
-                // todo: currently see evaluates the promo values, but we don't need a whole
-                // see for quiet promos, maybe that can be optimized...
-                let see_score = ordering::see(pos.piece_info(), mov, self.color);
-
-                see_score + ch_score
-            }
-
-            // score killer moves by their age
-            RtStage::YieldKillers => {
-                let age = self.killers._position(&mov);
-                debug_assert!(age.is_some(), "move in killer stage should be a killer move");
-
-                // Safety: assert above
-                let age = unsafe { age.unwrap_unchecked() };
-
-                -(age as MoveScore)
-            }
-
-            // score quiet moves by psqt diff or history heuristic
-            RtStage::GenerateQuiets | RtStage::YieldQuiets => {
-                let (from, to, flag) = mov.into();
-                let pieces = pos.piece_info();
-                let piece = pieces.get_piece(from);
-                let piece_type = piece.piece_type();
-
-                let hh_score = self.hh.get(self.color, piece_type, to);
-                let psqt_score = ordering::psqt(self.phase, piece_type, from, to, flag, self.color);
-
-                // todo: interpolate by depth?
-                // todo: interpolate by game phase?
-
-                let hh_weight = self.params.hh_weight();
-                let total_weight = self.params.total_weight();
-
-                interpolate_i32(psqt_score as i32, hh_score.v() as i32, hh_weight, total_weight) as MoveScore
-            }
-
-            RtStage::Done => 0,
+            mvv - lva
         }
+        else {
+            0
+        };
+
+        // todo: currently see evaluates the promo values, but we don't need a
+        // whole see for quiet promos, maybe that can be optimized...
+        let see_score = ordering::see(pieces, mov, self.color);
+        let class = if see_score >= 0 {
+            CaptureClass::Good
+        }
+        else {
+            CaptureClass::Bad
+        };
+
+        (class, see_score + ch_score)
+    }
+}
+
+// score killer moves by their age
+impl<X: IParams> ScoreStage<stages::YieldKillers> for Scorer<'_, X> {
+    #[inline(always)]
+    fn score(&self, _pos: &Position, mov: Move) -> MoveScore {
+        let age = self.killers._position(&mov);
+        debug_assert!(age.is_some(), "move in killer stage should be a killer move");
+
+        // Safety: assert above
+        let age = unsafe { age.unwrap_unchecked() };
+
+        -(age as MoveScore)
+    }
+}
+
+// score quiet moves by psqt diff or history heuristic
+impl<X: IParams> ScoreStage<stages::GenerateQuiets> for Scorer<'_, X>
+where
+    X::Ref: ScorerParams,
+{
+    #[inline(always)]
+    fn score(&self, pos: &Position, mov: Move) -> MoveScore {
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let piece = pieces.get_piece(from);
+        let piece_type = piece.piece_type();
+
+        let hh_score = self.hh.get(self.color, piece_type, to);
+        let psqt_score = ordering::psqt(self.phase, piece_type, from, to, flag, self.color);
+
+        // todo: interpolate by depth?
+        // todo: interpolate by game phase?
+
+        let hh_weight = self.params.hh_weight();
+        let total_weight = self.params.total_weight();
+
+        interpolate_i32(psqt_score as i32, hh_score.v() as i32, hh_weight, total_weight) as MoveScore
     }
 }
 
