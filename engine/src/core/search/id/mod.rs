@@ -33,12 +33,12 @@ use crate::{
         search::{
             PonderToken,
             data::{
-                self, HistoryScore, Line, PieceHistories, RbSet, SearchStack, THistoryScore, TTBound, TTDepth, TTKey, TTMove, TTScore, TTStaticEval,
-                TranspositionTable,
+                self, CaptureHistories, HistoryScore, Line, PieceHistories, RbSet, SearchStack, THistoryScore, TTBound, TTDepth, TTKey, TTMove,
+                TTScore, TTStaticEval, TranspositionTable,
             },
             limit::UciLimit,
             mcts::eval::Quality,
-            ordering::{self, MovePicker, MoveScore, MoveScorer, RtStage, ScoredMove, Stage},
+            ordering::{self, CaptureClass, MovePicker, MoveScore, RtStage, ScoreStage, ScoredMove, stages},
             quiesce::{self, QSearchParams, QSearcher},
             score::{AnyScore, Cp, Score, scores},
             strat::{UciArg, UciCp, UciCurrmove, UciDepth, UciNodes, UciNps, UciPondermove, UciPv, UciScore, UciSearchtime, UciSeldepth},
@@ -242,6 +242,7 @@ pub fn go<X: IParams>(
     ct: CancellationToken,
     tt: &mut TT,
     hh: &mut HH,
+    ch: &mut CH,
     eval: &mut impl StaticEvaluator,
     ponder: Option<PonderToken>,
     params: X::Ref,
@@ -257,7 +258,7 @@ where
         println!("info string Starting ID Search with Params: {params:?}");
     }
 
-    let mut searcher = Searcher::<_, X>::new(pos, limit, timeman, ct, tt, hh, eval, params.clone(), ponder);
+    let mut searcher = Searcher::<_, X>::new(pos, limit, timeman, ct, tt, hh, ch, eval, params.clone(), ponder);
     let mut stats = SearchStats::default();
     let mut result = SearchResult {
         best_move: None,
@@ -360,6 +361,7 @@ struct Searcher<'a, 'b, E: StaticEvaluator, X: IParams> {
     ss: SS,
     tt: &'a mut TT,
     hh: &'a mut HH,
+    ch: &'a mut CH,
     eval: &'b mut E,
     params: X::Ref,
     #[cfg(feature = "id-nmp")]
@@ -387,6 +389,7 @@ where
         ct: CancellationToken,
         tt: &'a mut TT,
         hh: &'a mut HH,
+        ch: &'a mut CH,
         eval: &'b mut E,
         params: X::Ref,
         ponder: Option<PonderToken>,
@@ -412,6 +415,7 @@ where
             }]),
             tt,
             hh,
+            ch,
             eval,
             params,
             #[cfg(feature = "id-nmp")]
@@ -527,6 +531,7 @@ where
             tt_move,
             killers,
             hh: self.hh,
+            ch: self.ch,
             color: P::COLOR,
             phase,
             params: self.params.clone(),
@@ -580,14 +585,8 @@ where
 
         // qsearch at the leaf nodes
         if depth == Depth::ROOT || rel_ply >= Depth::MAX {
-            return QSearcher::new(pos, self.tt, &mut self.ss, self.root_ply).go::<P, T>(
-                pos,
-                alpha,
-                beta,
-                self.params.clone(),
-                self.eval,
-                Depth::MAX - rel_ply,
-            );
+            return QSearcher::new(pos, self.tt, &mut self.ss, self.ch, self.root_ply)
+                .go::<P, T>(pos, alpha, beta, self.params.clone(), self.eval, Depth::MAX - rel_ply);
         }
 
         let kind = T::KIND;
@@ -751,7 +750,9 @@ where
         let mut best_score = -Score::INF;
         let mut best_move = Move::null();
         let mut curr = 0;
+
         let mut hh_searched_quiets = MoveList::new();
+        let mut ch_searched_captures = MoveList::new();
 
         while let Some(sm) = move_picker.next_with_score_for::<P>(pos, &self.scorer_for::<P>(tt_move, killers, phase)) {
             let ScoredMove { mov: m, score: s } = sm;
@@ -763,6 +764,8 @@ where
             let (from, to, flag) = m.into();
             let moving_piece = pos.get_piece(from);
             let moving_pt = moving_piece.piece_type();
+            let is_capture = flag.is_capture();
+            let is_promo = flag.is_promo();
 
             // singular extensions
             // if all but one move fail low, that move is singular and should be extended.
@@ -811,8 +814,11 @@ where
                     e += 5;
                 }
 
-                // reduce depth for captures with negative see
-                if flag.is_capture() && s < 0 {
+                // reduce depth for bad captures. the root picker has no stages, its moves are
+                // scored by the previous iteration, so there we reduce the captures that
+                // scored below 0.
+                let is_bad = if kind == NodeKind::Root { s < 0 } else { move_picker.slice_stage() == RtStage::YieldBadCaptures };
+                if flag.is_capture() && is_bad {
                     r += 5;
                 }
 
@@ -910,7 +916,7 @@ where
 
                 if score >= beta {
                     // mark quiet moves, fail-high as killer moves
-                    if !flag.is_capture() && !flag.is_promo() {
+                    if !is_capture && !is_promo {
                         // update killers
                         if m != tt_move {
                             self.ss.get_mut(rel_ply).killers._push(m);
@@ -933,6 +939,38 @@ where
                         }
                     }
 
+                    // update ch
+                    {
+                        // penalize captures that were expected but failed to cause a cutoff,
+                        // regardless of whether the cutoff move is a capture or a quiet
+                        let ch_penalty = HistoryScore::new(
+                            ScorerParams::ch_penalty_base(&self.params)
+                                + ScorerParams::ch_penalty_depth_factor(&self.params) * depth.v() as THistoryScore,
+                        );
+                        for &searched_capture in ch_searched_captures.as_slice() {
+                            let (from, to, _) = searched_capture.into();
+                            let capt_sq = searched_capture
+                                .get_capture_sq()
+                                .expect("only captures are pushed, so there should be a capt square.");
+                            let moving_pt = pos.get_piece(from).piece_type();
+                            let capt_pt = pos.get_piece(capt_sq).piece_type();
+                            self.ch.update_for::<P>(moving_pt, to, capt_pt, -ch_penalty);
+                        }
+
+                        // reward capture history heuristic
+                        if is_capture && !is_promo {
+                            let ch_bonus = HistoryScore::new(
+                                ScorerParams::ch_bonus_base(&self.params)
+                                    + ScorerParams::ch_bonus_depth_factor(&self.params) * depth.v() as THistoryScore,
+                            );
+                            let capt_sq = m
+                                .get_capture_sq()
+                                .expect("we only get here if its a capture, which means it should also have a capt square. ");
+                            let capt_pt = pos.get_piece(capt_sq).piece_type();
+                            self.ch.update_for::<P>(moving_pt, to, capt_pt, ch_bonus);
+                        }
+                    }
+
                     // fail high
                     break;
                 }
@@ -945,8 +983,14 @@ where
 
             // push any move whose statistic can be used to estimate a quiet moves score.
             // that includes killers and the hashmove.
-            if !flag.is_capture() && !flag.is_promo() {
+            if !is_capture && !is_promo {
                 hh_searched_quiets.push(m);
+            }
+
+            // captures that were searched without causing a cutoff, penalized if a later
+            // move does.
+            if is_capture && !is_promo {
+                ch_searched_captures.push(m);
             }
         }
 
@@ -966,6 +1010,8 @@ where
 }
 
 pub type HH = PieceHistories;
+
+pub type CH = CaptureHistories;
 
 pub type TT = TranspositionTable<TTEntry, TTReplace>;
 
@@ -1108,69 +1154,114 @@ pub struct SearchEntry {
 pub const trait ScorerParams {
     fn hh_weight(&self) -> i32;
     fn total_weight(&self) -> i32 { 128 }
+    /// Base penalty applied to the captures searched before a beta cutoff.
+    fn ch_penalty_base(&self) -> THistoryScore;
+    /// Per-depth increment of the capture-history penalty.
+    fn ch_penalty_depth_factor(&self) -> THistoryScore;
+    /// Base bonus applied to a capture causing a beta cutoff.
+    fn ch_bonus_base(&self) -> THistoryScore;
+    /// Per-depth increment of the capture-history bonus.
+    fn ch_bonus_depth_factor(&self) -> THistoryScore;
+    /// Divisor applied to the capture-history score during move ordering.
+    fn ch_ordering_divisor(&self) -> MoveScore;
 }
 
 pub struct Scorer<'a, X: IParams> {
     pub tt_move: Move,
     pub killers: Killers,
     pub hh: &'a PieceHistories,
+    pub ch: &'a CaptureHistories,
     pub color: Color,
     pub phase: TaperValue,
     pub params: X::Ref,
 }
 
-impl<X: IParams> MoveScorer for Scorer<'_, X>
+// no need to score hashmove, there's only 1
+impl<X: IParams> ScoreStage<stages::YieldHashMove> for Scorer<'_, X> {
+    #[inline(always)]
+    fn score(&self, _pos: &Position, mov: Move) -> MoveScore {
+        debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
+        0
+    }
+}
+
+// captures and promos, classified by see and ordered by see and capture
+// history.
+impl<X: IParams> ScoreStage<stages::GenerateCapturesAndPromos> for Scorer<'_, X>
 where
     X::Ref: ScorerParams,
 {
     #[inline(always)]
-    fn score<S: Stage>(&self, pos: &Position, mov: Move) -> MoveScore {
-        match S::stage() {
-            // no need to score hashmove, there's only 1
-            RtStage::YieldHashMove => {
-                debug_assert!(mov == self.tt_move, "hashmove stage should only yield the tt move");
-                0
-            }
+    fn score(&self, pos: &Position, mov: Move) -> (CaptureClass, MoveScore) {
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let is_capture = flag.is_capture();
+        let is_promo = flag.is_promo();
 
-            // captures and promos, ordered by see value.
-            RtStage::GenerateCapturesAndPromos | RtStage::YieldGoodCapturesAndPromos | RtStage::YieldBadCaptures => {
-                // todo: currently see evaluates the promo values, but we don't need a whole
-                // see for quiet promos, maybe that can be optimized...
-                ordering::see(pos.piece_info(), mov, self.color)
-            }
-
-            // score killer moves by their age
-            RtStage::YieldKillers => {
-                let age = self.killers._position(&mov);
-                debug_assert!(age.is_some(), "move in killer stage should be a killer move");
-
-                // Safety: assert above
-                let age = unsafe { age.unwrap_unchecked() };
-
-                -(age as MoveScore)
-            }
-
-            // score quiet moves by psqt diff or history heuristic
-            RtStage::GenerateQuiets | RtStage::YieldQuiets => {
-                let (from, to, flag) = mov.into();
-                let pieces = pos.piece_info();
-                let piece = pieces.get_piece(from);
-                let piece_type = piece.piece_type();
-
-                let hh_score = self.hh.get(self.color, piece_type, to);
-                let psqt_score = ordering::psqt(self.phase, piece_type, from, to, flag, self.color);
-
-                // todo: interpolate by depth?
-                // todo: interpolate by game phase?
-
-                let hh_weight = self.params.hh_weight();
-                let total_weight = self.params.total_weight();
-
-                interpolate_i32(psqt_score as i32, hh_score.v() as i32, hh_weight, total_weight) as MoveScore
-            }
-
-            RtStage::Done => 0,
+        // todo: should we score promo captures via ch here? gotta benchmark
+        // probe capture scores in the history tables
+        let ch_score = if let Some(capt_sq) = mov.get_capture_sq()
+            && !is_promo
+            && is_capture
+        {
+            let moving_pt = pieces.get_piece(from).piece_type();
+            let capt_pt = pieces.get_piece(capt_sq).piece_type();
+            self.ch.get(self.color, moving_pt, to, capt_pt).v() / self.params.ch_ordering_divisor()
         }
+        else {
+            0
+        };
+
+        // todo: currently see evaluates the promo values, but we don't need a
+        // whole see for quiet promos, maybe that can be optimized...
+        let see_score = ordering::see(pieces, mov, self.color);
+        let class = if see_score >= 0 {
+            CaptureClass::Good
+        }
+        else {
+            CaptureClass::Bad
+        };
+
+        (class, see_score + ch_score)
+    }
+}
+
+// score killer moves by their age
+impl<X: IParams> ScoreStage<stages::YieldKillers> for Scorer<'_, X> {
+    #[inline(always)]
+    fn score(&self, _pos: &Position, mov: Move) -> MoveScore {
+        let age = self.killers._position(&mov);
+        debug_assert!(age.is_some(), "move in killer stage should be a killer move");
+
+        // Safety: assert above
+        let age = unsafe { age.unwrap_unchecked() };
+
+        -(age as MoveScore)
+    }
+}
+
+// score quiet moves by psqt diff or history heuristic
+impl<X: IParams> ScoreStage<stages::GenerateQuiets> for Scorer<'_, X>
+where
+    X::Ref: ScorerParams,
+{
+    #[inline(always)]
+    fn score(&self, pos: &Position, mov: Move) -> MoveScore {
+        let (from, to, flag) = mov.into();
+        let pieces = pos.piece_info();
+        let piece = pieces.get_piece(from);
+        let piece_type = piece.piece_type();
+
+        let hh_score = self.hh.get(self.color, piece_type, to);
+        let psqt_score = ordering::psqt(self.phase, piece_type, from, to, flag, self.color);
+
+        // todo: interpolate by depth?
+        // todo: interpolate by game phase?
+
+        let hh_weight = self.params.hh_weight();
+        let total_weight = self.params.total_weight();
+
+        interpolate_i32(psqt_score as i32, hh_score.v() as i32, hh_weight, total_weight) as MoveScore
     }
 }
 

@@ -136,14 +136,40 @@ impl ScoredMove {
     pub fn set_score(&mut self, score: MoveScore) { self.score = score; }
 }
 
-pub trait MoveScorer {
-    fn score<S: Stage>(&self, pos: &Position, mov: Move) -> MoveScore;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureClass {
+    Good,
+    Bad,
+}
+
+/// Scores the moves of stage `S`.
+pub trait ScoreStage<S: Stage> {
+    fn score(&self, pos: &Position, mov: Move) -> S::Score;
+}
+
+/// A scorer for every stage the move generator scores.
+pub trait MoveScorer:
+    ScoreStage<stages::YieldHashMove>
+    + ScoreStage<stages::GenerateCapturesAndPromos>
+    + ScoreStage<stages::YieldKillers>
+    + ScoreStage<stages::GenerateQuiets>
+{
+}
+
+impl<T> MoveScorer for T where
+    T: ScoreStage<stages::YieldHashMove>
+        + ScoreStage<stages::GenerateCapturesAndPromos>
+        + ScoreStage<stages::YieldKillers>
+        + ScoreStage<stages::GenerateQuiets>
+{
 }
 
 #[derive(Debug)]
 pub struct MovePicker {
     move_gen: MoveGenerator,
     slice: Range<usize>,
+    /// The stage that produced the moves in `slice`.
+    slice_stage: RtStage,
     curr: usize,
     max_stage: RtStage,
 }
@@ -161,6 +187,7 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new_precomputed(RtStage::Done, moves),
             slice: 0..len,
+            slice_stage: RtStage::Done,
             curr: 0,
             max_stage: RtStage::Done,
         }
@@ -170,6 +197,7 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new(hash_move, killers),
             slice: Range::default(),
+            slice_stage: RtStage::YieldHashMove,
             curr: 0,
             max_stage: RtStage::Done,
         }
@@ -179,10 +207,14 @@ impl MovePicker {
         Self {
             move_gen: MoveGenerator::new(hash_move, killers),
             slice: Range::default(),
+            slice_stage: RtStage::YieldHashMove,
             curr: 0,
             max_stage,
         }
     }
+
+    /// The stage that produced the most recently yielded move.
+    pub fn slice_stage(&self) -> RtStage { self.slice_stage }
 
     pub fn next(&mut self, pos: &Position, scorer: &impl MoveScorer) -> Option<Move> {
         match pos.get_turn() {
@@ -213,6 +245,7 @@ impl MovePicker {
                     // we'd have to generate moves past the max stage
                     return None;
                 }
+                self.slice_stage = self.move_gen.stage;
                 match self.move_gen.next_for::<P>(pos, scorer) {
                     Err(MoveGenExhausted) => {
                         // move gen is done, there are no more moves
@@ -311,6 +344,9 @@ impl RtStage {
 }
 
 pub const trait Stage {
+    /// What a scorer produces for the moves of this stage.
+    type Score;
+
     fn stage() -> RtStage;
 }
 
@@ -320,11 +356,13 @@ pub mod stages {
 
     pub struct YieldHashMove;
     impl Stage for YieldHashMove {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::YieldHashMove }
     }
 
     pub struct GenerateCapturesAndPromos;
     impl Stage for GenerateCapturesAndPromos {
+        type Score = (CaptureClass, MoveScore);
         fn stage() -> RtStage { RtStage::GenerateCapturesAndPromos }
     }
     #[rustfmt::skip]
@@ -340,26 +378,31 @@ pub mod stages {
 
     pub struct YieldGoodCapturesAndPromos;
     impl Stage for YieldGoodCapturesAndPromos {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::YieldGoodCapturesAndPromos }
     }
 
     pub struct YieldKillers;
     impl Stage for YieldKillers {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::YieldKillers }
     }
 
     pub struct YieldBadCaptures;
     impl Stage for YieldBadCaptures {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::YieldBadCaptures }
     }
 
     pub struct YieldQuiets;
     impl Stage for YieldQuiets {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::YieldQuiets }
     }
 
     pub struct GenerateQuiets;
     impl Stage for GenerateQuiets {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::GenerateQuiets }
     }
     #[rustfmt::skip]
@@ -375,6 +418,7 @@ pub mod stages {
 
     pub struct Done;
     impl Stage for Done {
+        type Score = MoveScore;
         fn stage() -> RtStage { RtStage::Done }
     }
 }
@@ -444,7 +488,7 @@ impl MoveGenerator {
                     && pos.is_pseudo_legal_for::<P>(self.hash_move)
                     && (SKIP_LEGALITY_CHECK || pos.is_legal_for::<P>(self.hash_move))
                 {
-                    let score = scorer.score::<stages::YieldHashMove>(pos, self.hash_move);
+                    let score = ScoreStage::<stages::YieldHashMove>::score(scorer, pos, self.hash_move);
                     self.buf.push(ScoredMove::new(self.hash_move, score));
 
                     self.stage.next();
@@ -475,21 +519,18 @@ impl MoveGenerator {
                 // that it isn't computed for each comparison and we don't distrurb cache
                 // locality.
                 //
-                // single-pass in-place partition: good captures/promos (see >= 0) are moved
-                // to the front of the slice, bad ones stay at the back. this keeps the
+                // single-pass in-place partition: good captures/promos are moved to the front
+                // of the slice, bad ones stay at the back. this keeps the
                 // YieldGoodCapturesAndPromos / YieldBadCaptures ranges accurate without a
                 // separate sort or buffer.
                 let slice = self.buf.as_mut_subslice(start..end);
                 let mut num_good = 0;
                 for i in 0..num {
-                    let s = scorer.score::<GenerateCapturesAndPromos>(pos, slice[i].mov);
-                    if s >= 0 {
-                        slice[i].score = s;
+                    let (class, s) = ScoreStage::<GenerateCapturesAndPromos>::score(scorer, pos, slice[i].mov);
+                    slice[i].score = s;
+                    if class == CaptureClass::Good {
                         slice.swap(num_good, i);
                         num_good += 1;
-                    }
-                    else {
-                        slice[i].score = s;
                     }
                 }
 
@@ -513,7 +554,7 @@ impl MoveGenerator {
                     debug_assert!(killer.get_capture_sq().is_none(), "Killers should not be captures");
 
                     if killer != Move::null() && pos.is_pseudo_legal_for::<P>(killer) && (SKIP_LEGALITY_CHECK || pos.is_legal_for::<P>(killer)) {
-                        let s = scorer.score::<stages::YieldKillers>(pos, killer);
+                        let s = ScoreStage::<stages::YieldKillers>::score(scorer, pos, killer);
                         self.buf.push(ScoredMove::new(killer, s));
                     }
                 }
@@ -553,7 +594,7 @@ impl MoveGenerator {
                 let end = self.buf.len();
 
                 for &mut ScoredMove { mov, ref mut score } in self.buf.as_mut_subslice(start..end) {
-                    let s = scorer.score::<GenerateQuiets>(pos, mov);
+                    let s = ScoreStage::<GenerateQuiets>::score(scorer, pos, mov);
                     *score = s;
                 }
 
@@ -744,6 +785,7 @@ pub mod test {
             killers.push(get_killer());
 
             let mut hh = id::HH::new();
+            let mut ch = id::CH::new();
 
             let mut picker = MovePicker::new(hash_move, killers);
 
@@ -751,6 +793,7 @@ pub mod test {
                 tt_move: hash_move,
                 killers,
                 hh: &mut hh,
+                ch: &mut ch,
                 color: pos.get_turn(),
                 phase: TaperValue::from_position(pos.piece_info()),
                 params: C_IdNnueParams,
