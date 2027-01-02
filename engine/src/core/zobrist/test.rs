@@ -167,6 +167,12 @@ fn incremental_key_matches_recomputed() {
 }
 
 #[test]
+fn hasher_keys_are_the_hashable_ones() {
+    // 12 pieces on 64 squares, 8 en passant files, 16 castling rights, side to move.
+    assert_eq!(zobrist::Hasher::new(0).keys().count(), 12 * 64 + 8 + 16 + 1);
+}
+
+#[test]
 fn incremental_key_matches_recomputed_in_random_playouts() {
     use crate::core::r#move::MoveList;
     use rand::{Rng, SeedableRng, rngs::SmallRng};

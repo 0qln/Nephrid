@@ -18,9 +18,10 @@ use engine::{
     uci::tokens::Tokenizer,
 };
 use rand::{Rng, RngCore, SeedableRng, rngs::SmallRng};
-use std::{env::var, fs, io::Write, path::PathBuf};
+use rayon::prelude::*;
+use std::{cmp::{Ordering, Reverse}, env::var, fs, io::Write, path::PathBuf};
 
-const SEED_BASELINE: u64 = 14933185240663103696;
+const BATCH_SIZE: usize = 1024;
 const EVAL_POSITIONS: usize = 500;
 const TT_SIZE: usize = 22;
 const MAX_DEPTH: usize = 10; // 2^10 = 1024 [nodes/position]
@@ -47,8 +48,62 @@ fn parse_positions(epd_lines: &[String]) -> Vec<Position> {
 }
 
 fn load_seed() -> u64 {
-    // Allow resuming from command-line argument, defaulting to the initial seed
-    std::env::args().nth(1).and_then(|arg| arg.parse::<u64>().ok()).unwrap_or(SEED_BASELINE)
+    // Allow resuming from command-line argument, defaulting to the engine's seed
+    std::env::args().nth(1).and_then(|arg| arg.parse::<u64>().ok()).unwrap_or(zobrist::SEED)
+}
+
+/// How close the XOR of any `1..=3` keys comes to zero. Two positions that
+/// differ by exactly those features get hashes only `min_weight` bits apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KeyScore {
+    /// Smallest popcount of any XOR of `1..=3` distinct keys.
+    min_weight: u32,
+    /// Number of key combinations reaching `min_weight`.
+    count_at_min: u64,
+}
+
+impl Ord for KeyScore {
+    /// Greater is better: higher `min_weight`, then fewer combinations at it.
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.min_weight.cmp(&other.min_weight).then(other.count_at_min.cmp(&self.count_at_min))
+    }
+}
+
+impl PartialOrd for KeyScore {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+}
+
+fn score_keys(hasher: &zobrist::Hasher) -> KeyScore {
+    let keys: Vec<u64> = hasher.keys().collect();
+    let mut score = KeyScore {
+        min_weight: u32::MAX,
+        count_at_min: 0,
+    };
+    let mut record = |x: u64| {
+        let w = x.count_ones();
+        if w < score.min_weight {
+            score = KeyScore {
+                min_weight: w,
+                count_at_min: 1,
+            };
+        }
+        else if w == score.min_weight {
+            score.count_at_min += 1;
+        }
+    };
+
+    for (i, &a) in keys.iter().enumerate() {
+        record(a);
+        for (j, &b) in keys.iter().enumerate().skip(i + 1) {
+            let ab = a ^ b;
+            record(ab);
+            for &c in &keys[j + 1..] {
+                record(ab ^ c);
+            }
+        }
+    }
+
+    score
 }
 
 fn find_seeds() {
@@ -57,91 +112,79 @@ fn find_seeds() {
     let epd_lines = load_epd_lines(EVAL_POSITIONS);
     println!("Loaded {} positions into memory.", epd_lines.len());
 
-    let moves_rng = || SmallRng::seed_from_u64(0x_dead_beef);
-
     let mut tt = TT::new(1 << TT_SIZE);
-    let mut seed = load_seed();
-    let mut seed_i = 0;
 
-    zobrist::force_init(SEED_BASELINE);
-    let mut best_r = test_seed(&mut parse_positions(&epd_lines), &mut moves_rng(), &mut tt, &SeedTestResult::worst());
+    // Sanity check on top of the heuristic: a seed must not produce any full
+    // key collision in the simulated search.
+    let mut passes_simulation = |seed: u64| {
+        zobrist::force_init(seed);
+        let moves_rng = &mut SmallRng::seed_from_u64(0x_dead_beef);
+        let abort_at_first = SeedTestResult {
+            total_collisions: 1,
+            ..Default::default()
+        };
+        let r = test_seed(&mut parse_positions(&epd_lines), moves_rng, &mut tt, &abort_at_first);
+        (r.total_collisions == 0, r)
+    };
+
+    let mut best_seed = zobrist::SEED;
+    let mut best = score_keys(&zobrist::Hasher::new(best_seed));
+    let (ok, r) = passes_simulation(best_seed);
     println!(
-        "\r\x1b[2K[+] base: {SEED_BASELINE}, collisions: {}, insertions: {}, collisions/insertion: {:.8e}",
-        best_r.total_collisions,
-        best_r.total_insertions,
-        best_r.avg_collisions_per_insertion().unwrap_or(0.)
+        "[+] base: {best_seed}, min_weight: {}, count_at_min: {}, simulation: {} ({} insertions)",
+        best.min_weight,
+        best.count_at_min,
+        if ok { "ok" } else { "COLLISION" },
+        r.total_insertions
     );
 
+    let mut next_seed = load_seed();
+    let mut tested = 0usize;
+
     loop {
-        // Print the active seed on the bottom line (\r moves cursor to start, \x1b[2K
-        // clears line)
-        print!("\r\x1b[2KTesting seed {seed_i}: {seed}");
-        let _ = std::io::stdout().flush();
+        let batch: Vec<u64> = (0..BATCH_SIZE)
+            .map(|_| {
+                let seed = next_seed;
+                next_seed = SmallRng::seed_from_u64(seed).next_u64();
+                seed
+            })
+            .collect();
 
-        zobrist::force_init(seed);
-        let r = test_seed(&mut parse_positions(&epd_lines), &mut moves_rng(), &mut tt, &best_r);
+        let mut candidates: Vec<(KeyScore, u64)> = batch
+            .par_iter()
+            .map(|&seed| (score_keys(&zobrist::Hasher::new(seed)), seed))
+            .filter(|&(score, _)| score > best)
+            .collect();
+        candidates.sort_by_key(|&(score, _)| Reverse(score));
+        tested += batch.len();
 
-        if r.bound == Bound::Exact && r < best_r {
-            let avg_rate = r.avg_collisions_per_insertion().unwrap_or(0.);
-
-            // Clear the status line before logging the finding so it prints cleanly above
+        // Best first; fall back to the next candidate if the simulation fails.
+        for (score, seed) in candidates {
+            let (ok, r) = passes_simulation(seed);
+            if !ok {
+                println!("\r\x1b[2K[-] seed: {seed} beats the heuristic but collides in the simulation");
+                continue;
+            }
             println!(
-                "\r\x1b[2K[+] seed: {seed}, collisions: {}, insertions: {}, collisions/insertion: {:.8e}",
-                r.total_collisions, r.total_insertions, avg_rate
+                "\r\x1b[2K[+] seed: {seed}, min_weight: {}, count_at_min: {}, simulation: ok ({} insertions)",
+                score.min_weight, score.count_at_min, r.total_insertions
             );
-
-            best_r = r;
+            best = score;
+            best_seed = seed;
+            break;
         }
 
-        seed = SmallRng::seed_from_u64(seed).next_u64();
-        seed_i += 1;
+        // Print progress on the bottom line (\r moves cursor to start, \x1b[2K
+        // clears line)
+        print!("\r\x1b[2KTested {tested} seeds, best: {best_seed}, resume from: {next_seed}");
+        let _ = std::io::stdout().flush();
     }
-}
-
-#[derive(Debug, PartialEq, Eq, Default)]
-enum Bound {
-    #[default]
-    Exact,
-    Lower,
 }
 
 #[derive(Default)]
 struct SeedTestResult {
     total_collisions: usize,
     total_insertions: usize,
-    bound: Bound,
-}
-
-impl PartialOrd for SeedTestResult {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        match (self.avg_collisions_per_insertion(), other.avg_collisions_per_insertion()) {
-            (Some(a), Some(b)) => a.partial_cmp(&b),
-            _ => None,
-        }
-    }
-}
-
-impl PartialEq for SeedTestResult {
-    fn eq(&self, other: &Self) -> bool { self.avg_collisions_per_insertion() == other.avg_collisions_per_insertion() }
-}
-
-impl SeedTestResult {
-    fn worst() -> Self {
-        Self {
-            total_collisions: usize::MAX,
-            total_insertions: 1,
-            bound: Bound::Lower,
-        }
-    }
-
-    fn avg_collisions_per_insertion(&self) -> Option<f64> {
-        if self.total_insertions > 0 {
-            Some(self.total_collisions as f64 / self.total_insertions as f64)
-        }
-        else {
-            None
-        }
-    }
 }
 
 type TT = TranspositionTable<OccupancyIndicator, AlwaysReplace>;
@@ -212,7 +255,6 @@ fn test_seed(positions: &mut [Position], rng: &mut SmallRng, tt: &mut TT, max: &
 
     for pos in positions.iter_mut() {
         if r.total_collisions >= max.total_collisions {
-            r.bound = Bound::Lower;
             break;
         }
 
